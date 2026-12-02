@@ -22,6 +22,15 @@
 <!-- goforj:release-badges:end -->
 </p>
 
+<!-- goforj:navigation:start -->
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#runnable-examples">Examples</a> ·
+  <a href="#performance-benchmarks">Performance</a> ·
+  <a href="#api-index">API</a>
+</p>
+<!-- goforj:navigation:end -->
+
 ## Features
 
 - **Fluent chaining** - pipeline your operations like Laravel Collections

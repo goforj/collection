@@ -77,7 +77,7 @@ func main() {
 		Filter(func(product Product) bool { return product.InStock }).
 		Map(func(product Product) string { return product.Name })
 	fmt.Println(names)
-	// Output: [Desk lamp Floor lamp]
+	// [Desk lamp Floor lamp]
 }
 ```
 

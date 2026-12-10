@@ -5,8 +5,8 @@ go 1.27.0
 replace goforj.dev/collection/v4 => ../..
 
 require (
-	goforj.dev/collection/v4 v4.1.0
 	github.com/samber/lo v1.53.0
+	goforj.dev/collection/v4 v4.1.0
 )
 
 require (

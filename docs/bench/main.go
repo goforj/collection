@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"goforj.dev/collection/v4"
 	"github.com/samber/lo"
 	"github.com/samber/lo/mutable"
+	"goforj.dev/collection/v4"
 )
 
 const (

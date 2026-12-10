@@ -10,6 +10,6 @@ require (
 )
 
 require (
-	github.com/goforj/godump v1.10.0 // indirect
+	goforj.dev/godump v1.11.0 // indirect
 	golang.org/x/text v0.39.0 // indirect
 )

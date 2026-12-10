@@ -1,4 +1,4 @@
-module github.com/goforj/collection/regression
+module goforj.dev/collection/regression
 
 go 1.27.0
 

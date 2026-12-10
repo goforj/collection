@@ -5,7 +5,7 @@
 
 package main
 
-import "github.com/goforj/collection/v4"
+import "goforj.dev/collection/v4"
 
 func main() {
 	// Clone returns a copy of the collection.

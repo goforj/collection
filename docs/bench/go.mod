@@ -1,11 +1,11 @@
-module github.com/goforj/collection/bench
+module goforj.dev/collection/bench
 
 go 1.27.0
 
-replace github.com/goforj/collection/v4 => ../..
+replace goforj.dev/collection/v4 => ../..
 
 require (
-	github.com/goforj/collection/v4 v4.0.0-00010101000000-000000000000
+	goforj.dev/collection/v4 v4.1.0
 	github.com/samber/lo v1.53.0
 )
 

@@ -7,7 +7,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/goforj/collection/v4"
+	"goforj.dev/collection/v4"
 )
 
 func main() {

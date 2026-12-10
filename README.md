@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-    <a href="https://pkg.go.dev/github.com/goforj/collection/v4"><img src="https://pkg.go.dev/badge/github.com/goforj/collection/v4.svg" alt="Go Reference"></a>
+    <a href="https://pkg.go.dev/goforj.dev/collection/v4"><img src="https://pkg.go.dev/badge/goforj.dev/collection/v4.svg" alt="Go Reference"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
     <a href="https://github.com/goforj/collection/actions"><img src="https://github.com/goforj/collection/actions/workflows/test.yml/badge.svg" alt="Go Test"></a>
     <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-blue?logo=go" alt="Go version"></a>
@@ -55,7 +55,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/goforj/collection/v4"
+	"goforj.dev/collection/v4"
 )
 
 // Product holds the inventory fields used by the filter.
@@ -356,7 +356,7 @@ toolchain can remain on v2.
 Existing users should read [Migrating to v4](./MIGRATING_TO_V4.md) for the complete API and ownership changes.
 
 ```bash
-go get github.com/goforj/collection/v4
+go get goforj.dev/collection/v4
 ```
 
 <!-- api:embed:start -->

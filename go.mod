@@ -1,4 +1,4 @@
-module github.com/goforj/collection/v4
+module goforj.dev/collection/v4
 
 go 1.27.0
 

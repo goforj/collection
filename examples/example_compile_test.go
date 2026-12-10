@@ -40,7 +40,7 @@ func TestExamplesBuild(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read example %q: %v", name, err)
 		}
-		if !bytes.Contains(src, []byte("github.com/goforj/collection/v4")) {
+		if !bytes.Contains(src, []byte("goforj.dev/collection/v4")) {
 			t.Fatalf("example %q does not import the v4 module path", name)
 		}
 

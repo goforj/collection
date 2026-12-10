@@ -1,7 +1,7 @@
 package collection
 
 import (
-	"github.com/goforj/godump"
+	"goforj.dev/godump"
 	"io"
 	"os"
 )

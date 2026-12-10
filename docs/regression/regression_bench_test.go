@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	collectionv2 "github.com/goforj/collection"
-	collectionv4 "github.com/goforj/collection/v4"
+	collectionv4 "goforj.dev/collection/v4"
 )
 
 const benchmarkSize = 1_000

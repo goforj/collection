@@ -19,11 +19,11 @@ import "github.com/goforj/collection"
 ### After
 
 ```go
-require github.com/goforj/collection/v4 v4.0.0
+require goforj.dev/collection/v4 v4.0.0
 ```
 
 ```go
-import "github.com/goforj/collection/v4"
+import "goforj.dev/collection/v4"
 ```
 
 ## Slice-backed collections

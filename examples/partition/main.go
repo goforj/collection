@@ -6,7 +6,7 @@
 package main
 
 import (
-	"github.com/goforj/collection/v4"
+	"goforj.dev/collection/v4"
 	"strings"
 )
 

@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goforj/collection/v4"
 	"github.com/samber/lo"
 	"github.com/samber/lo/mutable"
+	"goforj.dev/collection/v4"
 )
 
 const (
@@ -2618,7 +2618,7 @@ func cpuModelFromProc(data []byte) string {
 // Helpers
 // ----------------------------------------------------------------------------
 
-const projectModule = "module github.com/goforj/collection/v4"
+const projectModule = "module goforj.dev/collection/v4"
 
 // findRoot locates the project module containing the benchmark reports.
 func findRoot() (string, error) {

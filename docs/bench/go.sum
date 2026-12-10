@@ -1,6 +1,6 @@
-github.com/goforj/godump v1.10.0 h1:/lrEddsSJXLq5PIJlsCgp07hCk4c0e+wty0STxWoCOM=
-github.com/goforj/godump v1.10.0/go.mod h1:JsuL6AEZfKIU+iR5ewL6iQ2fIuhvLtPmJDH47M9Ptrc=
 github.com/samber/lo v1.53.0 h1:t975lj2py4kJPQ6haz1QMgtId2gtmfktACxIXArw3HM=
 github.com/samber/lo v1.53.0/go.mod h1:4+MXEGsJzbKGaUEQFKBq2xtfuznW9oz/WrgyzMzRoM0=
+goforj.dev/godump v1.11.0 h1:JPo9XG50Wm5FLpjiz4YQ/MJ+kQumivKTGnN3SY9bt1U=
+goforj.dev/godump v1.11.0/go.mod h1:PpthyHBEN6upy4H63y/Dfs74DANAaC8oTU7elbQM39M=
 golang.org/x/text v0.39.0 h1:UbZz4pLOvn600D6Oh6GGEI6VAmndrEBLv8/6BEXzyus=
 golang.org/x/text v0.39.0/go.mod h1:3UwRclnC2g0TU9x8PZiyfOajCd1zaUNHF9cvqcQZ+ZM=

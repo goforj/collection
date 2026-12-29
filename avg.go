@@ -59,21 +59,42 @@ func Avg[S ~[]T, T Number](s S) float64 {
 // exceptionalAvg avoids both overflowing the sum and scaling away subnormal
 // terms. Only non-finite intermediate totals pay for exact arithmetic.
 func exceptionalAvg[S ~[]T, T Number](s S) float64 {
-	var sum, term big.Rat
 	var special float64
 	for _, v := range s {
 		x := float64(v)
-		if term.SetFloat64(x) == nil {
-			special += x
-			continue
+		if math.IsNaN(x) {
+			return x
 		}
-		sum.Add(&sum, &term)
+		if math.IsInf(x, 0) {
+			special += x
+		}
 	}
 	if special != 0 {
 		return special
 	}
-	sum.Quo(&sum, term.SetInt64(int64(len(s))))
-	result, _ := sum.Float64()
+
+	// Every finite float64 is an integer multiple of 2^-1074. Accumulate
+	// those units exactly, reusing storage instead of reducing a ratio per term.
+	var sum, term big.Int
+	for _, v := range s {
+		bits := math.Float64bits(float64(v))
+		exponent := uint(bits>>52) & 0x7ff
+		mantissa := bits & ((1 << 52) - 1)
+		if exponent != 0 {
+			mantissa |= 1 << 52
+			exponent--
+		}
+		term.SetUint64(mantissa)
+		term.Lsh(&term, exponent)
+		if bits>>63 != 0 {
+			sum.Sub(&sum, &term)
+		} else {
+			sum.Add(&sum, &term)
+		}
+	}
+	term.SetInt64(int64(len(s)))
+	term.Lsh(&term, 1074)
+	result, _ := new(big.Rat).SetFrac(&sum, &term).Float64()
 	return result
 }
 

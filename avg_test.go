@@ -133,3 +133,23 @@ func BenchmarkAvg(b *testing.B) {
 		}
 	})
 }
+
+func BenchmarkEdge(b *testing.B) {
+	for _, tc := range []struct {
+		name  string
+		value float64
+	}{
+		{"NaN", math.NaN()}, {"Inf", math.Inf(1)}, {"MaxFloat64", math.MaxFloat64},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			values := make([]float64, 10000)
+			for i := range values {
+				values[i] = float64(i + 1)
+			}
+			values[0], values[1] = tc.value, tc.value
+			for b.Loop() {
+				Avg(values)
+			}
+		})
+	}
+}

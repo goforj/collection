@@ -86,3 +86,30 @@ func TestAvgSpecialValues(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkAvg(b *testing.B) {
+	ints := make([]int, 10000)
+	floats := make([]float64, len(ints))
+	cancellation := make([]float64, len(ints))
+	pattern := [...]float64{1e20, 1, -1e20, 1}
+	for i := range ints {
+		ints[i] = i + 1
+		floats[i] = float64(i + 1)
+		cancellation[i] = pattern[i%len(pattern)]
+	}
+	b.Run("Float64", func(b *testing.B) {
+		for b.Loop() {
+			Avg(floats)
+		}
+	})
+	b.Run("Int", func(b *testing.B) {
+		for b.Loop() {
+			Avg(ints)
+		}
+	})
+	b.Run("Cancellation", func(b *testing.B) {
+		for b.Loop() {
+			Avg(cancellation)
+		}
+	})
+}

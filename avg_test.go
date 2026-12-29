@@ -51,3 +51,38 @@ func TestAvg_LargeNumbers(t *testing.T) {
 		t.Fatalf("expected 1500000000, got %v", out)
 	}
 }
+
+func TestAvgCancellation(t *testing.T) {
+	if got := Avg([]int64{1 << 54, 3, -1 << 54}); got != 1 {
+		t.Errorf("average after cancellation = %v, want 1", got)
+	}
+	if got := Avg([]float64{1, 1e20, -1e20}); got != 1.0/3 {
+		t.Errorf("small leading term lost: got %v", got)
+	}
+}
+
+func TestAvgOverflow(t *testing.T) {
+	m := math.MaxFloat64
+	if got := Avg([]float64{m, m, m}); got != m {
+		t.Errorf("average of identical values = %v, want %v", got, m)
+	}
+	if got := Avg([]float64{m, m, -m, -m, 5}); got != 1 {
+		t.Errorf("average after intermediate overflow = %v, want 1", got)
+	}
+}
+
+func TestAvgSpecialValues(t *testing.T) {
+	for _, sign := range []int{-1, 1} {
+		if got := Avg([]float64{math.MaxFloat64, math.MaxFloat64, math.Inf(sign)}); !math.IsInf(got, sign) {
+			t.Errorf("infinity after overflow: %v", got)
+		}
+		if got := Avg([]float64{1, math.Inf(sign)}); !math.IsInf(got, sign) {
+			t.Errorf("unexpected infinity result %v", got)
+		}
+	}
+	for _, values := range [][]float64{{math.NaN(), 1}, {math.Inf(-1), math.Inf(1)}} {
+		if got := Avg(values); !math.IsNaN(got) {
+			t.Errorf("got %v, want NaN", got)
+		}
+	}
+}

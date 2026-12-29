@@ -87,6 +87,26 @@ func TestAvgSpecialValues(t *testing.T) {
 	}
 }
 
+func TestAvgPartialSums(t *testing.T) {
+	m, u := math.MaxFloat64, math.SmallestNonzeroFloat64
+	for _, tc := range []struct {
+		values []float64
+		want   float64
+	}{
+		{[]float64{m, m, m, m, m}, m},
+		{[]float64{m, m, -m, -m, 3 * u}, u},
+		{[]float64{1e20, 1, -1e20, 3}, 1},
+		{[]float64{1e20, 2, 3, -1e20, 1, -1}, 5.0 / 6},
+		{[]float64{1e20, 1, 1, 1, -1e20, 1, 1}, 5.0 / 7},
+		{[]float64{1e20, -1e20, 1, 2, 1, 2, 3, 4}, 13.0 / 8},
+		{[]float64{m, -m, 1, 2, m, -m, 3, 4}, 1.25},
+	} {
+		if got := Avg(tc.values); got != tc.want {
+			t.Errorf("Avg(%v) = %v, want %v", tc.values, got, tc.want)
+		}
+	}
+}
+
 func BenchmarkAvg(b *testing.B) {
 	ints := make([]int, 10000)
 	floats := make([]float64, len(ints))

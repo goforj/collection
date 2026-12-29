@@ -1,6 +1,9 @@
 package collection
 
-import "math"
+import (
+	"math"
+	"math/big"
+)
 
 // Avg returns the average of the numeric slice values as a float64.
 // If the slice is empty, Avg returns 0.
@@ -23,34 +26,55 @@ func Avg[S ~[]T, T Number](s S) float64 {
 		return 0
 	}
 
-	// Neumaier summation retains small terms across cancellation.
+	// Independent Neumaier sums shorten the dependency chain on long slices.
 	var sum, correction float64
+	original := s
+	n := len(s)
+	if n >= 4 {
+		var a, b, c, d, ca, cb, cc, cd float64
+		for len(s) >= 4 {
+			a, ca = addCompensated(a, ca, float64(s[0]))
+			b, cb = addCompensated(b, cb, float64(s[1]))
+			c, cc = addCompensated(c, cc, float64(s[2]))
+			d, cd = addCompensated(d, cd, float64(s[3]))
+			s = s[4:]
+		}
+		sum, correction = addCompensated(a, ca, b)
+		sum, correction = addCompensated(sum, correction, c)
+		sum, correction = addCompensated(sum, correction, d)
+		for _, x := range [...]float64{cb, cc, cd} {
+			sum, correction = addCompensated(sum, correction, x)
+		}
+	}
 	for _, v := range s {
-		x := float64(v)
-		sum, correction = addCompensated(sum, correction, x)
+		sum, correction = addCompensated(sum, correction, float64(v))
 	}
 	total := sum + correction
 	if math.IsNaN(total) || math.IsInf(total, 0) {
-		return scaledAvg(s)
+		return exceptionalAvg(original)
 	}
-	return total / float64(len(s))
+	return total / float64(n)
 }
 
-// scaledAvg retries only non-finite totals. Scaling by a power of two
-// leaves room for every partial sum, even for repeated MaxFloat64 values.
-func scaledAvg[S ~[]T, T Number](s S) float64 {
-	_, exponent := math.Frexp(float64(len(s)))
-	scale := math.Ldexp(1, -exponent)
-	var sum, correction, special float64
+// exceptionalAvg avoids both overflowing the sum and scaling away subnormal
+// terms. Only non-finite intermediate totals pay for exact arithmetic.
+func exceptionalAvg[S ~[]T, T Number](s S) float64 {
+	var sum, term big.Rat
+	var special float64
 	for _, v := range s {
-		x := float64(v) * scale
-		if math.IsInf(x, 0) || math.IsNaN(x) {
+		x := float64(v)
+		if term.SetFloat64(x) == nil {
 			special += x
 			continue
 		}
-		sum, correction = addCompensated(sum, correction, x)
+		sum.Add(&sum, &term)
 	}
-	return special + (sum+correction)/(float64(len(s))*scale)
+	if special != 0 {
+		return special
+	}
+	sum.Quo(&sum, term.SetInt64(int64(len(s))))
+	result, _ := sum.Float64()
+	return result
 }
 
 // addCompensated recovers the rounding error using the larger operand first.

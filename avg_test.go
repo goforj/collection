@@ -99,6 +99,7 @@ func TestAvgPartialSums(t *testing.T) {
 		{[]float64{1e20, 2, 3, -1e20, 1, -1}, 5.0 / 6},
 		{[]float64{1e20, 1, 1, 1, -1e20, 1, 1}, 5.0 / 7},
 		{[]float64{1e20, -1e20, 1, 2, 1, 2, 3, 4}, 13.0 / 8},
+		{[]float64{1 << 120, -1 << 120, 0, 0, 1 << 60, -1 << 60, 1, 0}, 0.125},
 		{[]float64{m, -m, 1, 2, m, -m, 3, 4}, 1.25},
 	} {
 		if got := Avg(tc.values); got != tc.want {

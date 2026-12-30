@@ -39,12 +39,16 @@ func Avg[S ~[]T, T Number](s S) float64 {
 			d, cd = addCompensated(d, cd, float64(s[3]))
 			s = s[4:]
 		}
-		sum, correction = addCompensated(a, ca, b)
+		sum, correction = addCompensated(a, 0, b)
 		sum, correction = addCompensated(sum, correction, c)
 		sum, correction = addCompensated(sum, correction, d)
-		for _, x := range [...]float64{cb, cc, cd} {
-			sum, correction = addCompensated(sum, correction, x)
-		}
+		// Merge lane corrections separately so cancelling corrections
+		// cannot swallow a small residual in the lane sums.
+		low, tail := addCompensated(ca, 0, cb)
+		low, tail = addCompensated(low, tail, cc)
+		low, tail = addCompensated(low, tail, cd)
+		sum, correction = addCompensated(sum, correction, low)
+		sum, correction = addCompensated(sum, correction, tail)
 	}
 	for _, v := range s {
 		sum, correction = addCompensated(sum, correction, float64(v))

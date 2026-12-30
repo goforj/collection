@@ -26,38 +26,110 @@ func Avg[S ~[]T, T Number](s S) float64 {
 		return 0
 	}
 
-	// Independent Neumaier sums shorten the dependency chain on long slices.
-	var sum, correction float64
-	original := s
 	n := len(s)
+	original := s
+	var a, b, c, d avgLane
+	for len(s) >= 4 {
+		a = a.add(float64(s[0]))
+		b = b.add(float64(s[1]))
+		c = c.add(float64(s[2]))
+		d = d.add(float64(s[3]))
+		s = s[4:]
+	}
 	if n >= 4 {
-		var a, b, c, d, ca, cb, cc, cd float64
-		for len(s) >= 4 {
-			a, ca = addCompensated(a, ca, float64(s[0]))
-			b, cb = addCompensated(b, cb, float64(s[1]))
-			c, cc = addCompensated(c, cc, float64(s[2]))
-			d, cd = addCompensated(d, cd, float64(s[3]))
-			s = s[4:]
-		}
-		sum, correction = addCompensated(a, 0, b)
-		sum, correction = addCompensated(sum, correction, c)
-		sum, correction = addCompensated(sum, correction, d)
-		// Merge lane corrections separately so cancelling corrections
-		// cannot swallow a small residual in the lane sums.
-		low, tail := addCompensated(ca, 0, cb)
-		low, tail = addCompensated(low, tail, cc)
-		low, tail = addCompensated(low, tail, cd)
-		sum, correction = addCompensated(sum, correction, low)
-		sum, correction = addCompensated(sum, correction, tail)
+		a = a.add(b.sum)
+		a = a.add(c.sum)
+		a = a.add(d.sum)
+		a = a.add(b.correction)
+		a = a.add(c.correction)
+		a = a.add(d.correction)
 	}
 	for _, v := range s {
-		sum, correction = addCompensated(sum, correction, float64(v))
+		a = a.add(float64(v))
 	}
-	total := sum + correction
+	total, tail := twoSum(a.sum, a.correction)
 	if math.IsNaN(total) || math.IsInf(total, 0) {
 		return exceptionalAvg(original)
 	}
-	return total / float64(n)
+	count := float64(n)
+	scale := a.scale + b.scale + c.scale + d.scale
+	if scale == 0 {
+		return total / count
+	}
+
+	// Each residual contributes to at most n additions and six merges.
+	// Bound the rounding of those additions before trusting the quotient.
+	bound := scale * ((count + 6) * 0x1p-52)
+	if mean, ok := roundedMean(total, tail, count, bound); ok {
+		return mean
+	}
+	// Cancellation or a quotient close to a rounding boundary warrants
+	// checking the corrections in input order.
+	total, tail = checkedSum(original)
+	if math.IsNaN(total) || math.IsInf(total, 0) {
+		return exceptionalAvg(original)
+	}
+	// A power-of-two divisor preserves rounding for normal results, even
+	// at a tie such as the mean of 0.1 and 0.2.
+	mean := total / count
+	if tail == 0 || (n&(n-1) == 0 && math.Abs(mean) >= 0x1p-1022) {
+		return mean
+	}
+	return exceptionalAvg(original)
+}
+
+// roundedMean keeps the low part of the sum through division. It accepts a
+// quotient only when its rounding interval contains the estimated error.
+func roundedMean(total, tail, count, bound float64) (float64, bool) {
+	q := total / count
+	if tail != 0 {
+		q += (math.FMA(-q, count, total) + tail) / count
+	}
+	remainder := math.FMA(-q, count, total) + tail
+	// At powers of two the neighbor toward zero is closer.
+	half := math.Abs(q-math.Nextafter(q, 0)) * (0.5 * count)
+	return q, math.Abs(remainder)+bound < half
+}
+
+// avgLane keeps independent Neumaier sums to shorten the dependency chain.
+type avgLane struct{ sum, correction, scale float64 }
+
+// add records the scale of the residuals before cancellation.
+func (a avgLane) add(x float64) avgLane {
+	next, residual := twoSum(a.sum, x)
+	return avgLane{
+		sum:        next,
+		correction: a.correction + residual,
+		scale:      a.scale + math.Abs(residual),
+	}
+}
+
+// twoSum uses the larger operand first to recover the rounding error of a finite sum.
+func twoSum(a, b float64) (float64, float64) {
+	next := a + b
+	if math.Abs(a) >= math.Abs(b) {
+		return next, (a - next) + b
+	}
+	return next, (b - next) + a
+}
+
+// checkedSum retries cancellation in input order. A non-finite result requests
+// exact summation when even the correction cannot hold all remaining terms.
+func checkedSum[S ~[]T, T Number](s S) (float64, float64) {
+	var sum, correction float64
+	for _, v := range s {
+		next, residual := twoSum(sum, float64(v))
+		sum = next
+		if residual == 0 {
+			continue
+		}
+		combined, lost := twoSum(correction, residual)
+		if lost != 0 {
+			return math.NaN(), math.NaN()
+		}
+		correction = combined
+	}
+	return twoSum(sum, correction)
 }
 
 // exceptionalAvg avoids both overflowing the sum and scaling away subnormal
@@ -100,20 +172,4 @@ func exceptionalAvg[S ~[]T, T Number](s S) float64 {
 	term.Lsh(&term, 1074)
 	result, _ := new(big.Rat).SetFrac(&sum, &term).Float64()
 	return result
-}
-
-// addCompensated recovers the rounding error with TwoSum.
-func addCompensated(sum, correction, x float64) (float64, float64) {
-	next := sum + x
-	part := next - sum
-	residual := (sum - (next - part)) + (x - part)
-	if residual == 0 {
-		return next, correction
-	}
-	combined := correction + residual
-	if combined-correction != residual || combined-residual != correction {
-		// Signal the exact fallback if the correction itself lost a term.
-		return next, math.NaN()
-	}
-	return next, combined
 }

@@ -88,6 +88,7 @@ func TestAvgSpecialValues(t *testing.T) {
 	}
 }
 
+// TestAvgPartialSums covers cancellation across lanes and within the retry.
 func TestAvgPartialSums(t *testing.T) {
 	m, u := math.MaxFloat64, math.SmallestNonzeroFloat64
 	for _, tc := range []struct {
@@ -95,6 +96,7 @@ func TestAvgPartialSums(t *testing.T) {
 		want   float64
 	}{
 		{[]float64{m, m, m, m, m}, m},
+		{[]float64{1 << 120, 1 << 60, 1, -1 << 120, -1 << 60}, 0.2},
 		{[]float64{m, m, -m, -m, 3 * u}, u},
 		{[]float64{1e20, 1, -1e20, 3}, 1},
 		{[]float64{1e20, 2, 3, -1e20, 1, -1}, 5.0 / 6},
@@ -128,14 +130,72 @@ func TestAvgLaneCancellation(t *testing.T) {
 	}
 }
 
+// TestAvgRounding checks the division against an exact mean. Rounding the
+// numerator first can change the last bit, even for positive inputs.
+func TestAvgRounding(t *testing.T) {
+	for _, values := range [][]float64{
+		{1 << 53, 1, 0},
+		{1 << 61, 0.15625, 64, 1 << 52, 0x1.8p-53},
+		{1, 1, 1, 0x1.8p-52, 0, 0},
+		{1, 1, 1, 0x1.8p-52, 0, math.SmallestNonzeroFloat64},
+		{0x1p-1022, 0x1p-1022, math.SmallestNonzeroFloat64, 0},
+		{1e20, 0.1, -1e20, 0.2},
+	} {
+		var sum big.Rat
+		for _, v := range values {
+			sum.Add(&sum, new(big.Rat).SetFloat64(v))
+		}
+		want, _ := sum.Quo(&sum, big.NewRat(int64(len(values)), 1)).Float64()
+		if got := Avg(values); got != want {
+			t.Errorf("Avg(%v) = %g, want %g", values, got, want)
+		}
+	}
+}
+
+// TestAvgDecimalTie keeps a common two-value mean off the allocating path.
+func TestAvgDecimalTie(t *testing.T) {
+	values := []float64{0.1, 0.2}
+	var got float64
+	allocs := testing.AllocsPerRun(10, func() { got = Avg(values) })
+	if got != 0.15000000000000002 || allocs != 0 {
+		t.Fatalf("Avg = %g with %g allocations, want 0.15000000000000002 with no allocations", got, allocs)
+	}
+}
+
+// TestAvgMixedMagnitudes guards against exact recomputation when the smaller
+// inputs have no material cancellation with the larger ones.
+func TestAvgMixedMagnitudes(t *testing.T) {
+	values := make([]float64, 10000)
+	pattern := [...]float64{1e6, 0.01, 1e-6}
+	for i := range values {
+		values[i] = pattern[i%len(pattern)]
+	}
+	var got float64
+	allocs := testing.AllocsPerRun(10, func() {
+		got = Avg(values)
+	})
+	const want = (3334*1e6 + 3333*0.01 + 3333*1e-6) / 10000
+	if got != want {
+		t.Fatalf("Avg = %g, want %g", got, want)
+	}
+	if allocs != 0 {
+		t.Errorf("Avg used %g allocations, want 0", allocs)
+	}
+}
+
+// BenchmarkAvg includes fractional values that exercise rounding in the hot loop.
 func BenchmarkAvg(b *testing.B) {
 	ints := make([]int, 10000)
 	floats := make([]float64, len(ints))
+	prices := make([]float64, len(ints))
+	mixed := make([]float64, len(ints))
 	cancellation := make([]float64, len(ints))
 	pattern := [...]float64{1e20, 1, -1e20, 1}
 	for i := range ints {
 		ints[i] = i + 1
 		floats[i] = float64(i + 1)
+		prices[i] = float64(i+1) / 100
+		mixed[i] = [...]float64{1e6, 0.01, 1e-6}[i%3]
 		cancellation[i] = pattern[i%len(pattern)]
 	}
 	b.Run("Float64", func(b *testing.B) {
@@ -146,6 +206,16 @@ func BenchmarkAvg(b *testing.B) {
 	b.Run("Int", func(b *testing.B) {
 		for b.Loop() {
 			Avg(ints)
+		}
+	})
+	b.Run("Prices", func(b *testing.B) {
+		for b.Loop() {
+			Avg(prices)
+		}
+	})
+	b.Run("MixedMagnitudes", func(b *testing.B) {
+		for b.Loop() {
+			Avg(mixed)
 		}
 	})
 	b.Run("Cancellation", func(b *testing.B) {

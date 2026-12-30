@@ -61,7 +61,7 @@ func Avg[S ~[]T, T Number](s S) float64 {
 }
 
 // exceptionalAvg avoids both overflowing the sum and scaling away subnormal
-// terms. Only non-finite intermediate totals pay for exact arithmetic.
+// terms. It also recovers terms lost while combining corrections.
 func exceptionalAvg[S ~[]T, T Number](s S) float64 {
 	var special float64
 	for _, v := range s {
@@ -102,13 +102,18 @@ func exceptionalAvg[S ~[]T, T Number](s S) float64 {
 	return result
 }
 
-// addCompensated recovers the rounding error using the larger operand first.
+// addCompensated recovers the rounding error with TwoSum.
 func addCompensated(sum, correction, x float64) (float64, float64) {
 	next := sum + x
-	if math.Abs(sum) >= math.Abs(x) {
-		correction += (sum - next) + x
-	} else {
-		correction += (x - next) + sum
+	part := next - sum
+	residual := (sum - (next - part)) + (x - part)
+	if residual == 0 {
+		return next, correction
 	}
-	return next, correction
+	combined := correction + residual
+	if combined-correction != residual || combined-residual != correction {
+		// Signal the exact fallback if the correction itself lost a term.
+		return next, math.NaN()
+	}
+	return next, combined
 }

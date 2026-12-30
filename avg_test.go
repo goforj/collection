@@ -2,6 +2,7 @@ package collection
 
 import (
 	"math"
+	"math/big"
 	"testing"
 )
 
@@ -104,6 +105,25 @@ func TestAvgPartialSums(t *testing.T) {
 	} {
 		if got := Avg(tc.values); got != tc.want {
 			t.Errorf("Avg(%v) = %v, want %v", tc.values, got, tc.want)
+		}
+	}
+}
+
+func TestAvgLaneCancellation(t *testing.T) {
+	for n := 9; n <= 16; n++ {
+		for shift := 0; shift < n; shift++ {
+			values := make([]float64, n)
+			for i, v := range []float64{1 << 120, -1 << 120, 0, 0, 1 << 60, -1 << 60, 0, 0, 1} {
+				values[(i+shift)%n] = v
+			}
+			var sum big.Rat
+			for _, v := range values {
+				sum.Add(&sum, new(big.Rat).SetFloat64(v))
+			}
+			want, _ := sum.Quo(&sum, big.NewRat(int64(n), 1)).Float64()
+			if got := Avg(values); got != want {
+				t.Errorf("n=%d shift=%d: Avg = %g, want %g", n, shift, got, want)
+			}
 		}
 	}
 }

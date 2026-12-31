@@ -1,6 +1,4 @@
-//go:build ignore
-// +build ignore
-
+// Package main checks runnable examples against their documented output.
 package main
 
 import (
@@ -218,14 +216,18 @@ func stripBuildTags(src []byte) []byte {
 func extractExpectedOutput(src []byte) []string {
 	lines := strings.Split(string(src), "\n")
 	var out []string
-	for i, line := range lines {
+	inPrintOutput := false
+	for _, line := range lines {
 		payload, ok := commentPayload(line)
 		if !ok {
+			call := strings.TrimSpace(line)
+			inPrintOutput = strings.HasPrefix(call, "fmt.Print(") ||
+				strings.HasPrefix(call, "fmt.Println(") ||
+				strings.HasPrefix(call, "fmt.Printf(")
 			continue
 		}
-		// Plain strings, errors and maps can start with any letter.
-		afterPrint := i > 0 && strings.HasPrefix(strings.TrimSpace(lines[i-1]), "fmt.Print")
-		if afterPrint || isOutputLine(payload) {
+		// The entire comment block after a print call can contain plain text.
+		if inPrintOutput || isOutputLine(payload) {
 			out = append(out, normalizeLine(payload))
 		}
 	}

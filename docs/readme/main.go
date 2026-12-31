@@ -425,6 +425,11 @@ func renderAPI(funcs []*FuncDoc) string {
 
 		for _, fn := range byGroup[group] {
 			anchor := strings.ToLower(fn.Name)
+			// Keep v4.3 bookmarks when OrderedField shares a Field method name.
+			switch fn.Name {
+			case "Field.Is", "Field.IsNot", "Field.In", "Field.NotIn":
+				fmt.Fprintf(&buf, "<a id=\"%s\"></a>\n\n", strings.TrimPrefix(anchor, "field."))
+			}
 
 			header := fn.Name
 			if fn.Behavior != "" {

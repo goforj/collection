@@ -33,7 +33,7 @@
 
 ## Quick start
 
-List the engineers by salary, highest first. The compiler checks the team name's type, the sort key and the result type.
+List the engineers by salary, highest first. The [employee list](#start-with-your-own-types) and [selectors for Team, Salary and Name](#define-selectors-once) are defined below.
 
 ```go
 engineers := users.
@@ -896,6 +896,8 @@ fmt.Println(users.Filter(team.Is("Ops")))
 // [{Ada Ops} {Sam Ops}]
 ```
 
+<a id="in"></a>
+
 ### <a id="field.in"></a>Field.In - readonly
 
 In matches elements whose selected value equals any of the supplied values.
@@ -909,6 +911,8 @@ fmt.Println(tags.Filter(lower.In("go", "cli")))
 // [Go CLI]
 ```
 
+<a id="is"></a>
+
 ### <a id="field.is"></a>Field.Is - readonly
 
 Is matches elements whose selected value equals want.
@@ -921,6 +925,8 @@ fmt.Println(orders.FirstWhere(id.Is(7)))
 // {7} true
 ```
 
+<a id="isnot"></a>
+
 ### <a id="field.isnot"></a>Field.IsNot - readonly
 
 IsNot matches elements whose selected value differs from value.
@@ -932,6 +938,8 @@ status := collection.By(func(a Article) string { return a.Status })
 fmt.Println(articles.Filter(status.IsNot("draft")))
 // [{published}]
 ```
+
+<a id="notin"></a>
 
 ### <a id="field.notin"></a>Field.NotIn - readonly
 

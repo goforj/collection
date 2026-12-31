@@ -127,3 +127,20 @@ func (f OrderedField[T,V]) Asc() {}
 		}
 	}
 }
+
+// TestFieldBookmarks protects links published before OrderedField existed.
+func TestFieldBookmarks(t *testing.T) {
+	var funcs []*FuncDoc
+	for _, name := range []string{"Is", "IsNot", "In", "NotIn", "Where"} {
+		funcs = append(funcs, &FuncDoc{Name: "Field." + name}, &FuncDoc{Name: "OrderedField." + name})
+	}
+	api := renderAPI(append(funcs, &FuncDoc{Name: "Where"}))
+	for _, name := range []string{"is", "isnot", "in", "notin", "where"} {
+		for _, prefix := range []string{"", "field.", "orderedfield."} {
+			anchor := `<a id="` + prefix + name + `"></a>`
+			if strings.Count(api, anchor) != 1 {
+				t.Errorf("expected one occurrence of %s", anchor)
+			}
+		}
+	}
+}

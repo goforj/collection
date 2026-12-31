@@ -17,7 +17,7 @@
 <!-- goforj:release-badges:end -->
     <a href="https://codecov.io/gh/goforj/collection" ><img src="https://codecov.io/github/goforj/collection/graph/badge.svg?token=3KFTK96U8C"/></a>
 <!-- test-count:embed:start -->
-    <img src="https://img.shields.io/badge/tests-304-brightgreen" alt="Tests">
+    <img src="https://img.shields.io/badge/tests-310-brightgreen" alt="Tests">
 <!-- test-count:embed:end -->
 
 </p>
@@ -85,7 +85,16 @@ func main() {
 
 Many methods return a `Slice`, allowing fluent method chaining without a wrapper object.
 
-Some methods may be limited due to Go's generic constraints.
+Choose a mapping method by the result your callback returns.
+
+| Method | Callback | Result |
+| --- | --- | --- |
+| [Map](#map) | `func(T) R` | One value per input |
+| [TryMap](#trymap) | `func(T) (R, error)` | All values or the first error with its zero-based index |
+| [FilterMap](#filtermap) | `func(T) (R, bool)` | Only values paired with `true` |
+| [FlatMap](#flatmap) | `func(T) []R` | All returned slices joined in order |
+
+For example, `fields.TryMap(strconv.Atoi)` returns a `Slice[int]` and an error. Check the error before continuing the chain. `FlatMap` also accepts callbacks that return named slices such as `Slice[R]`.
 
 [Run the device-event pipeline from the chaining example](./examples/chaining/main.go)
 
@@ -225,11 +234,11 @@ Full raw tables: see `BENCHMARKS.md`.
 
 ## Allocation and mutation are explicit
 
-Version 3 has one Go-native, slice-backed representation. Every `Slice` supports
+Collection uses a named slice. Every `Slice` supports
 `len`, indexing, slicing, and `range`; each operation documents how it treats the
 backing array.
 
-- `Map`, `Filter`, `Concat`, and `Prepend` return independent results
+- `Map`, `TryMap`, `FilterMap`, `FlatMap`, `Filter`, `Concat`, and `Prepend` return independent results
 - `Retain` and `Transform` mutate in place; the shortened result from `Retain` must be captured
 - `Sort`, `Reverse`, and `Shuffle` mutate elements in place
 - View-producing slicing operations return capacity-capped views
@@ -374,7 +383,7 @@ go get goforj.dev/collection/v4
 | **Querying** | [All](#all) · [Any](#any) · [At](#at) · [First](#first) · [FirstWhere](#firstwhere) · [IndexWhere](#indexwhere) · [Last](#last) · [LastWhere](#lastwhere) · [None](#none) |
 | **Set Operations** | [Difference](#difference) · [Intersect](#intersect) · [SymmetricDifference](#symmetricdifference) · [Union](#union) · [Unique](#unique) · [UniqueBy](#uniqueby) · [UniqueComparable](#uniquecomparable) |
 | **Slicing** | [Chunk](#chunk) · [Filter](#filter) · [Partition](#partition) · [Retain](#retain) · [Skip](#skip) · [SkipLast](#skiplast) · [Take](#take) · [TakeLast](#takelast) · [TakeUntil](#takeuntil) · [Window](#window) |
-| **Transformation** | [Concat](#concat) · [Each](#each) · [Map](#map) · [Multiply](#multiply) · [Prepend](#prepend) · [Tap](#tap) · [Times](#times) · [Transform](#transform) · [Zip](#zip) · [ZipWith](#zipwith) |
+| **Transformation** | [Concat](#concat) · [Each](#each) · [FilterMap](#filtermap) · [FlatMap](#flatmap) · [Map](#map) · [Multiply](#multiply) · [Prepend](#prepend) · [Tap](#tap) · [Times](#times) · [Transform](#transform) · [TryMap](#trymap) · [Zip](#zip) · [ZipWith](#zipwith) |
 
 
 ## Aggregation
@@ -2740,6 +2749,33 @@ collection.Dump(names)
 // ]
 ```
 
+### <a id="filtermap"></a>FilterMap - immutable - chainable
+
+FilterMap calls fn once per element and collects the values returned
+with true in input order. A zero value is kept when fn returns true.
+
+```go
+names := map[int]string{1: "Ada", 2: "Lin"}
+users := collection.New([]int{2, 9, 1}).FilterMap(func(id int) (string, bool) {
+	name, ok := names[id]
+	return name, ok
+})
+fmt.Println(users)
+// [Lin Ada]
+```
+
+### <a id="flatmap"></a>FlatMap - immutable - chainable
+
+FlatMap calls fn once per element and copies the returned slices into
+a new slice in input order. Nil and empty slices contribute no elements.
+
+```go
+lines := collection.New([]string{"Blue sky", "", "Red sun"})
+words := lines.FlatMap(strings.Fields).Map(strings.ToLower)
+fmt.Println(words)
+// [blue sky red sun]
+```
+
 ### <a id="map"></a>Map - immutable - chainable
 
 Map maps this Slice to a newly allocated Slice with a potentially different
@@ -3152,6 +3188,23 @@ collection.Dump(updated)
 //     +Name => "BOB" #string
 //   }
 // ]
+```
+
+### <a id="trymap"></a>TryMap - immutable - terminal
+
+TryMap applies fn in order and returns a new slice of results.
+It stops at the first error and returns a nil slice. The error wraps
+the callback error with the zero-based index of the failing element.
+
+```go
+fields := collection.New(strings.Split("42, 7, 19", ","))
+ids, err := fields.Map(strings.TrimSpace).TryMap(strconv.Atoi)
+if err != nil {
+	fmt.Println(err)
+	return
+}
+fmt.Println(ids)
+// [42 7 19]
 ```
 
 ### <a id="zip"></a>Zip - immutable - terminal

@@ -418,11 +418,10 @@ func writeMain(base string, fd *FuncDoc) error {
 	}
 
 	for _, ex := range fd.Examples {
-		if strings.Contains(ex.Code, "fmt.") {
-			imports["fmt"] = true
-		}
-		if strings.Contains(ex.Code, "strings.") {
-			imports["strings"] = true
+		for _, pkg := range []string{"fmt", "strconv", "strings"} {
+			if strings.Contains(ex.Code, pkg+".") {
+				imports[pkg] = true
+			}
 		}
 	}
 

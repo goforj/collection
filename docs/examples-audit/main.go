@@ -218,12 +218,14 @@ func stripBuildTags(src []byte) []byte {
 func extractExpectedOutput(src []byte) []string {
 	lines := strings.Split(string(src), "\n")
 	var out []string
-	for _, line := range lines {
+	for i, line := range lines {
 		payload, ok := commentPayload(line)
 		if !ok {
 			continue
 		}
-		if isOutputLine(payload) {
+		// Plain strings, errors and maps can start with any letter.
+		afterPrint := i > 0 && strings.HasPrefix(strings.TrimSpace(lines[i-1]), "fmt.Print")
+		if afterPrint || isOutputLine(payload) {
 			out = append(out, normalizeLine(payload))
 		}
 	}

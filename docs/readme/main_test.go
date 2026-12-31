@@ -105,3 +105,25 @@ func commentGroup(t *testing.T, source string) *ast.CommentGroup {
 	}
 	return file.Comments[0]
 }
+
+// TestSelectorNames keeps each selector reachable when methods share a name.
+func TestSelectorNames(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "selectors.go", `package collection
+func (f Field[T,V]) Is(v V) {}
+func (f OrderedField[T,V]) Is(v V) {}
+func Where() {}
+func (f Field[T,V]) Where() {}
+func (f OrderedField[T,V]) Asc() {}
+`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg := &ast.Package{Files: map[string]*ast.File{"selectors.go": file}}
+	collisions := collidingNames(pkg)
+	want := []string{"Field.Is", "OrderedField.Is", "Where", "Field.Where", "Asc"}
+	for i, decl := range file.Decls {
+		if got := funcDocName(decl.(*ast.FuncDecl), collisions); got != want[i] {
+			t.Errorf("name = %q, want %q", got, want[i])
+		}
+	}
+}

@@ -130,7 +130,7 @@ func parseFuncs(root string) ([]*FuncDoc, error) {
 	}
 
 	funcs := map[string]*FuncDoc{}
-	packageFuncs := packageFunctionNames(pkg)
+	collisions := collidingNames(pkg)
 
 	for _, file := range pkg.Files {
 		for _, decl := range file.Decls {
@@ -144,7 +144,7 @@ func parseFuncs(root string) ([]*FuncDoc, error) {
 			}
 
 			fd := &FuncDoc{
-				Name:        funcDocName(fn, packageFuncs),
+				Name:        funcDocName(fn, collisions),
 				Group:       extractGroup(fn.Doc),
 				Behavior:    extractBehavior(fn.Doc),
 				Chainable:   extractChainable(fn.Doc),
@@ -172,23 +172,30 @@ func parseFuncs(root string) ([]*FuncDoc, error) {
 	return out, nil
 }
 
-// packageFunctionNames returns package-level function names that may collide with methods.
-func packageFunctionNames(pkg *ast.Package) map[string]bool {
-	names := make(map[string]bool)
-	for _, file := range pkg.Files {
+// collidingNames finds functions and methods that would share a documentation anchor.
+func collidingNames(pkg *ast.Package) map[string]bool {
+	counts := make(map[string]int)
+	for filename, file := range pkg.Files {
+		if strings.HasSuffix(filename, "_test.go") {
+			continue
+		}
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if ok && fn.Recv == nil {
-				names[fn.Name.Name] = true
+			if ok && fn.Name.IsExported() {
+				counts[fn.Name.Name]++
 			}
 		}
+	}
+	names := make(map[string]bool)
+	for name, count := range counts {
+		names[name] = count > 1
 	}
 	return names
 }
 
-// funcDocName qualifies a method only when a package function has the same name.
-func funcDocName(fn *ast.FuncDecl, packageFuncs map[string]bool) string {
-	if fn.Recv == nil || len(fn.Recv.List) == 0 || !packageFuncs[fn.Name.Name] {
+// funcDocName qualifies methods that share a name with another declaration.
+func funcDocName(fn *ast.FuncDecl, collisions map[string]bool) string {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 || !collisions[fn.Name.Name] {
 		return fn.Name.Name
 	}
 	receiver := fn.Recv.List[0].Type
@@ -374,6 +381,15 @@ func selectPackage(pkgs map[string]*ast.Package) (string, error) {
 // ------------------------------------------------------------
 //
 
+// apiAnchor reserves the original where bookmark for Field.Where.
+func apiAnchor(name string) string {
+	if name == "Where" {
+		return "collection.where"
+	}
+	return strings.ToLower(name)
+}
+
+// renderAPI builds the index and reference from the same set of anchors.
 func renderAPI(funcs []*FuncDoc) string {
 	byGroup := map[string][]*FuncDoc{}
 
@@ -401,7 +417,7 @@ func renderAPI(funcs []*FuncDoc) string {
 
 		var links []string
 		for _, fn := range byGroup[group] {
-			links = append(links, fmt.Sprintf("[%s](#%s)", fn.Name, strings.ToLower(fn.Name)))
+			links = append(links, fmt.Sprintf("[%s](#%s)", fn.Name, apiAnchor(fn.Name)))
 		}
 
 		buf.WriteString(fmt.Sprintf("| **%s** | %s |\n",
@@ -417,7 +433,12 @@ func renderAPI(funcs []*FuncDoc) string {
 		buf.WriteString("## " + group + "\n\n")
 
 		for _, fn := range byGroup[group] {
-			anchor := strings.ToLower(fn.Name)
+			anchor := apiAnchor(fn.Name)
+			// Keep v4.3 bookmarks when OrderedField shares a Field method name.
+			switch fn.Name {
+			case "Field.Is", "Field.IsNot", "Field.In", "Field.NotIn", "Field.Where":
+				fmt.Fprintf(&buf, "<a id=\"%s\"></a>\n\n", strings.TrimPrefix(anchor, "field."))
+			}
 
 			header := fn.Name
 			if fn.Behavior != "" {

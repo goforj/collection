@@ -66,14 +66,14 @@ func run() error {
 	}
 
 	funcs := map[string]*FuncDoc{}
-	packageFuncs := packageFunctionNames(pkg)
+	collisions := collidingNames(pkg)
 
 	for filename, file := range pkg.Files {
 		if strings.Contains(filename, "_test.go") {
 			continue
 		}
 
-		for name, fd := range extractFuncDocs(fset, filename, file, packageFuncs) {
+		for name, fd := range extractFuncDocs(fset, filename, file, collisions) {
 			if existing, ok := funcs[name]; ok {
 				existing.Examples = append(existing.Examples, fd.Examples...)
 			} else {
@@ -109,7 +109,7 @@ func pruneGeneratedExamples(examplesDir string, funcs map[string]*FuncDoc) error
 		if len(fd.Examples) == 0 {
 			continue
 		}
-		desired[strings.ReplaceAll(strings.ToLower(name), ".", "-")] = struct{}{}
+		desired[exampleDirName(name)] = struct{}{}
 	}
 
 	entries, err := os.ReadDir(examplesDir)
@@ -206,7 +206,7 @@ func extractFuncDocs(
 	fset *token.FileSet,
 	filename string,
 	file *ast.File,
-	packageFuncs map[string]bool,
+	collisions map[string]bool,
 ) map[string]*FuncDoc {
 
 	out := map[string]*FuncDoc{}
@@ -217,7 +217,7 @@ func extractFuncDocs(
 			continue
 		}
 
-		name := funcDocName(fn, packageFuncs)
+		name := funcDocName(fn, collisions)
 
 		out[name] = &FuncDoc{
 			Name:        name,
@@ -230,23 +230,30 @@ func extractFuncDocs(
 	return out
 }
 
-// packageFunctionNames returns package-level function names that may collide with methods.
-func packageFunctionNames(pkg *ast.Package) map[string]bool {
-	names := make(map[string]bool)
-	for _, file := range pkg.Files {
+// collidingNames finds functions and methods that would share a documentation anchor.
+func collidingNames(pkg *ast.Package) map[string]bool {
+	counts := make(map[string]int)
+	for filename, file := range pkg.Files {
+		if strings.HasSuffix(filename, "_test.go") {
+			continue
+		}
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if ok && fn.Recv == nil {
-				names[fn.Name.Name] = true
+			if ok && fn.Name.IsExported() {
+				counts[fn.Name.Name]++
 			}
 		}
+	}
+	names := make(map[string]bool)
+	for name, count := range counts {
+		names[name] = count > 1
 	}
 	return names
 }
 
-// funcDocName qualifies a method only when a package function has the same name.
-func funcDocName(fn *ast.FuncDecl, packageFuncs map[string]bool) string {
-	if fn.Recv == nil || len(fn.Recv.List) == 0 || !packageFuncs[fn.Name.Name] {
+// funcDocName qualifies methods that share a name with another declaration.
+func funcDocName(fn *ast.FuncDecl, collisions map[string]bool) string {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 || !collisions[fn.Name.Name] {
 		return fn.Name.Name
 	}
 	receiver := fn.Recv.List[0].Type
@@ -392,12 +399,24 @@ func extractBlocks(
 // ------------------------------------------------------------
 //
 
+// exampleDirName preserves published example URLs when selectors share a method name.
+func exampleDirName(name string) string {
+	switch name {
+	case "Field.Is", "Field.IsNot", "Field.In", "Field.NotIn", "Field.Where":
+		return strings.ToLower(strings.TrimPrefix(name, "Field."))
+	case "Where":
+		return "collection-where"
+	}
+	return strings.ReplaceAll(strings.ToLower(name), ".", "-")
+}
+
+// writeMain generates a standalone program for one documented operation.
 func writeMain(base string, fd *FuncDoc) error {
 	if len(fd.Examples) == 0 {
 		return nil
 	}
 
-	dirName := strings.ReplaceAll(strings.ToLower(fd.Name), ".", "-")
+	dirName := exampleDirName(fd.Name)
 	dir := filepath.Join(base, dirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err

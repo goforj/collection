@@ -105,3 +105,50 @@ func commentGroup(t *testing.T, source string) *ast.CommentGroup {
 	}
 	return file.Comments[0]
 }
+
+// TestSelectorNames keeps each selector reachable when methods share a name.
+func TestSelectorNames(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "selectors.go", `package collection
+func (f Field[T,V]) Is(v V) {}
+func (f OrderedField[T,V]) Is(v V) {}
+func Where() {}
+func (f Field[T,V]) Where() {}
+func (f OrderedField[T,V]) Asc() {}
+`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg := &ast.Package{Files: map[string]*ast.File{"selectors.go": file}}
+	collisions := collidingNames(pkg)
+	want := []string{"Field.Is", "OrderedField.Is", "Where", "Field.Where", "Asc"}
+	for i, decl := range file.Decls {
+		if got := funcDocName(decl.(*ast.FuncDecl), collisions); got != want[i] {
+			t.Errorf("name = %q, want %q", got, want[i])
+		}
+	}
+}
+
+// TestFieldBookmarks protects links published before OrderedField existed.
+func TestFieldBookmarks(t *testing.T) {
+	var funcs []*FuncDoc
+	for _, name := range []string{"Is", "IsNot", "In", "NotIn", "Where"} {
+		funcs = append(funcs, &FuncDoc{Name: "Field." + name}, &FuncDoc{Name: "OrderedField." + name})
+	}
+	api := renderAPI(append(funcs, &FuncDoc{Name: "Where"}))
+	for _, name := range []string{"is", "isnot", "in", "notin", "where"} {
+		_, target, found := strings.Cut(api, `<a id="`+name+`"></a>`)
+		if !found || !strings.HasPrefix(strings.TrimSpace(target), `### <a id="field.`+name+`"></a>`) {
+			t.Errorf("legacy bookmark %s does not point to Field", name)
+		}
+		for _, prefix := range []string{"", "field.", "orderedfield."} {
+			anchor := `<a id="` + prefix + name + `"></a>`
+			if strings.Count(api, anchor) != 1 {
+				t.Errorf("expected one occurrence of %s", anchor)
+			}
+		}
+	}
+	if !strings.Contains(api, "[Where](#collection.where)") ||
+		!strings.Contains(api, `<a id="collection.where"></a>Where`) {
+		t.Error("package Where needs its own index link and heading")
+	}
+}

@@ -17,7 +17,7 @@
 <!-- goforj:release-badges:end -->
     <a href="https://codecov.io/gh/goforj/collection" ><img src="https://codecov.io/github/goforj/collection/graph/badge.svg?token=3KFTK96U8C"/></a>
 <!-- test-count:embed:start -->
-    <img src="https://img.shields.io/badge/tests-314-brightgreen" alt="Tests">
+    <img src="https://img.shields.io/badge/tests-321-brightgreen" alt="Tests">
 <!-- test-count:embed:end -->
 
 </p>
@@ -33,80 +33,190 @@
 
 ## Quick start
 
-Use a type alias to give `collection.Slice[User]` the name `Users`. You can index it, range over it and pass it to functions that accept `[]User`.
+List the engineers by salary, highest first. The [employee list](#start-with-your-own-types) and [selectors for Team, Salary and Name](#define-selectors-once) are defined below.
 
 ```go
-package main
+engineers := users.
+	Filter(Team.Is("Engineering")).
+	SortBy(Salary.Desc()).
+	Map(Name)
+fmt.Println(engineers)
+// [Charlie Alice]
+```
 
-import (
-	"fmt"
+The result is a `collection.Slice[string]`. You can index it, range over it or pass it to a function that takes `[]string`.
 
-	"goforj.dev/collection/v4"
-)
+### Installation
 
-// User belongs to a team and can opt out of notifications.
+Use Go 1.27 or newer. See [Migrating to v4](./MIGRATING_TO_V4.md) if you're upgrading.
+
+```sh
+go get goforj.dev/collection/v4
+```
+
+### Start with your own types
+
+The [complete example](./examples/domain/main.go) imports `goforj.dev/collection/v4` along with `fmt`, `slices`, `strconv` and `strings`. Run it from the repository root with `go run ./examples/domain/main.go`.
+
+```go
+// User is an employee in the directory.
 type User struct {
-	Name  string
-	Team  string
-	Muted bool
+	ID     int
+	Name   string
+	Team   string
+	Salary int
+	Active bool
 }
 
-// Users names the collection returned by the application.
+// Users gives the slice a domain name while retaining Collection methods.
 type Users = collection.Slice[User]
 
-// CanNotify reports whether a user accepts notifications.
-func (u User) CanNotify() bool { return !u.Muted }
+// IsActive reports whether the employee has an active account.
+func (u User) IsActive() bool { return u.Active }
+```
 
-// main lists recipients for the Ops team.
-func main() {
-	users := Users{
-		{Name: "Ada", Team: "Ops"},
-		{Name: "Lin", Team: "Sales"},
-		{Name: "Sam", Team: "Ops", Muted: true},
-	}
-	team := collection.By(func(u User) string { return u.Team })
-	name := collection.By(func(u User) string { return u.Name })
+We'll use these four employees throughout. If you already have a `[]User`, convert it with `Users(existing)` to share its backing array.
 
-	recipients := users.
-		Filter(User.CanNotify).
-		Filter(team.Is("Ops")).
-		Map(name)
-	fmt.Println(recipients)
-	// [Ada]
-	fmt.Println(users.CountBy(team)["Ops"])
-	// 2
+```go
+users := Users{
+	{ID: 1, Name: "Alice", Team: "Engineering", Salary: 120000, Active: true},
+	{ID: 2, Name: "Bob", Team: "Sales", Salary: 85000, Active: true},
+	{ID: 3, Name: "Charlie", Team: "Engineering", Salary: 140000, Active: false},
+	{ID: 4, Name: "Diana", Team: "Operations", Salary: 110000, Active: true},
 }
 ```
 
-`User.CanNotify` is a Go method expression. It has the signature `func(User) bool`, so you can pass it directly to `Filter`. For a struct field, define a selector once with [By](#by). The same selector can read a value, group records or build a predicate.
+### Define selectors once
 
-## Reusing selectors
-
-Given the users and selectors above, you can reuse `team` across queries.
+Use `By` for comparable values, including booleans and struct keys. Use `OrderedBy` for strings and numbers when you want comparisons, sorting or chainable conditions. Both return functions you can pass directly to `Map`.
 
 ```go
-fmt.Println(team(users[0]))
-// Ops
-ops := users.GroupBy(team)["Ops"]
-fmt.Println(len(ops))
-// 2
-fmt.Println(users.Filter(team.In("Ops", "Sales")).Map(name))
-// [Ada Lin Sam]
+ID := collection.By(func(u User) int { return u.ID })
+Name := collection.OrderedBy(func(u User) string { return u.Name })
+Team := collection.OrderedBy(func(u User) string { return u.Team })
+Salary := collection.OrderedBy(func(u User) int { return u.Salary })
 ```
 
-Use [Is](#is) and [IsNot](#isnot) for equality, [In](#in) and [NotIn](#notin) for short lists, and [Where](#where) for a custom test. Selected values must be comparable. Membership predicates take a shallow copy of the supplied list and scan it for each element.
+A method like `User.IsActive` works as a filter too. Go infers the type of each result.
 
-## Features
+```go
+fmt.Println(len(users), users[0].Name)
+// 4 Alice
+fmt.Println(users.Filter(User.IsActive).Map(Name))
+// [Alice Bob Diana]
+fmt.Println(users.Filter(Salary.Gte(100_000)).Map(Name))
+// [Alice Charlie Diana]
+```
 
-- **Native slices** support indexing, `len`, `range`, `slices` and `encoding/json`. Use `collection.New(items)` to borrow an existing slice or assign it directly to a compatible alias such as `Users`.
-- **Typed selectors** work with fields and computed values. Go checks the selector and its arguments at compile time.
-- **Generic methods** on Go 1.27+ let you change element types while chaining operations.
-- **Explicit ownership** distinguishes slice views, independent results and in-place mutations. Use [Clone](#clone) to copy the backing array.
-- **Debugging helpers** use `godump` for `Dump`, `Dd` and `DumpStr`.
+### Reuse a rule
 
-## Fluent Chaining
+Only active employees in Engineering or Operations are eligible. Define the rule once to list matches, find everyone else or check the whole directory.
 
-Many methods return a `Slice`, allowing fluent method chaining without a wrapper object.
+```go
+eligible := Team.In("Engineering", "Operations").And(User.IsActive)
+fmt.Println(users.Filter(eligible).Map(Name))
+// [Alice Diana]
+fmt.Println(users.Filter(eligible.Not()).Map(Name))
+// [Bob Charlie]
+fmt.Println(users.Any(eligible), users.All(eligible))
+// true false
+```
+
+The same predicate works on one employee and with the standard library.
+
+```go
+fmt.Println(eligible(users[0]))
+// true
+fmt.Println(slices.IndexFunc(users, eligible))
+// 0
+```
+
+Use `Or` when either condition is enough. Here, Bob qualifies by team and Charlie by salary.
+
+```go
+reviewers := Team.Is("Sales").Or(Salary.Gte(130_000))
+fmt.Println(users.Filter(reviewers).Map(Name))
+// [Bob Charlie]
+```
+
+`And` and `Or` short-circuit. Calls group from left to right, so `a.Or(b).And(c)` means `(a || b) && c`. To start a chain from a plain function or a `By` condition, wrap it with `collection.Where`, as in `collection.Where(User.IsActive).And(Team.Is("Sales"))`.
+
+### Sort by one or more fields
+
+`SortBy` sorts in place. Use `Clone` to keep the original order. The first comparison wins unless there's a tie, then the next one decides. If all comparisons tie, employees keep their relative order.
+
+```go
+fmt.Println(users.Clone().SortBy(Salary.Desc()).Map(Name))
+// [Charlie Alice Diana Bob]
+fmt.Println(users.Clone().SortBy(Team.Asc(), Salary.Asc()).Map(Name))
+// [Alice Charlie Diana Bob]
+fmt.Println(users.Map(Name))
+// [Alice Bob Charlie Diana]
+```
+
+The opening example sorts the independent slice returned by `Filter`, so it needs no clone.
+
+### Summarize the directory
+
+Reuse the same selectors to count employees by team and calculate total and average salaries.
+
+```go
+fmt.Println(users.CountBy(Team))
+// map[Engineering:2 Operations:1 Sales:1]
+fmt.Println(collection.Sum(users.Map(Salary)))
+// 455000
+fmt.Println(collection.Avg(users.Map(Salary)))
+// 113750
+```
+
+### Look up employees in request order
+
+`KeyBy` builds a Go map. If two employees share a key, the last one wins. `Only` skips missing IDs and preserves repeated requests. For an existing Go map, use `Lookup` with `FilterMap`.
+
+```go
+byID := users.KeyBy(ID)
+fmt.Println(byID[2].Name)
+// Bob
+fmt.Println(byID.Only(4, 99, 1, 4).Map(Name))
+// [Diana Alice Diana]
+names := map[int]string{1: "Alice", 2: "Bob"}
+fmt.Println(collection.New([]int{2, 99, 1}).FilterMap(collection.Lookup(names)))
+// [Bob Alice]
+```
+
+### Build a roster from text
+
+Split each line into fields, flatten the results and parse every ID. Check the error before using the IDs.
+
+```go
+lines := collection.New([]string{"4 2", "3 1 99"})
+ids, err := lines.FlatMap(strings.Fields).TryMap(strconv.Atoi)
+fmt.Println(ids, err)
+// [4 2 3 1 99] <nil>
+if err != nil {
+	return
+}
+```
+
+Resolve the IDs, apply the eligibility rule and sort the roster by team and then by descending salary.
+
+```go
+roster := byID.Only(ids...).
+	Filter(eligible).
+	SortBy(Team.Asc(), Salary.Desc())
+fmt.Println(roster.Map(Name))
+// [Alice Diana]
+```
+
+If parsing fails, `TryMap` returns a nil slice and the first error with its zero-based input index.
+
+```go
+invalid, err := collection.New([]string{"42", "oops", "99"}).TryMap(strconv.Atoi)
+fmt.Println(invalid == nil)
+// true
+fmt.Println(err)
+// collection.TryMap: index 1: strconv.Atoi: parsing "oops": invalid syntax
+```
 
 Choose a mapping method by the result your callback returns.
 
@@ -119,52 +229,13 @@ Choose a mapping method by the result your callback returns.
 
 For example, `fields.TryMap(strconv.Atoi)` returns a `Slice[int]` and an error. Check the error before continuing the chain. `FlatMap` also accepts callbacks that return named slices such as `Slice[R]`.
 
-[Run the device-event pipeline from the chaining example](./examples/chaining/main.go)
+## Features
 
-```go
-events := []DeviceEvent{
-    {Device: "router-1", Region: "us-east", Errors: 3},
-    {Device: "router-2", Region: "us-east", Errors: 15},
-    {Device: "router-3", Region: "us-west", Errors: 22},
-    {Device: "router-4", Region: "us-west", Errors: 9},
-    {Device: "router-5", Region: "eu-west", Errors: 7},
-}
-
-// Clone creates a top-level ownership boundary before the mutable stages.
-collection.
-    New(events). // Construction
-    Clone(). // Construction
-    Retain(func(e DeviceEvent) bool { return e.Errors > 5 }). // Mutation
-    Sort(func(a, b DeviceEvent) bool { return a.Errors > b.Errors }). // Ordering
-    Take(3). // Slicing
-    TakeUntil(func(e DeviceEvent) bool { return e.Errors <= 9 }). // Slicing (stop when predicate becomes true)
-    Reverse(). // Ordering
-    Dump() // Debugging
-
-// #[]main.DeviceEvent [
-//  0 => #main.DeviceEvent {
-//    +Device => "router-2" #string
-//    +Region => "us-east" #string
-//    +Errors => 15 #int
-//  }
-//  1 => #main.DeviceEvent {
-//    +Device => "router-3" #string
-//    +Region => "us-west" #string
-//    +Errors => 22 #int
-//  }
-// ]
-```
-
-Go 1.27 generic methods keep type-changing pipelines fluent:
-
-```go
-regionsByPrefix := collection.New(events).
-    Map(func(event DeviceEvent) string { return event.Region }).
-    UniqueBy(func(region string) string { return region }).
-    GroupBy(func(region string) string { return region[:2] })
-fmt.Println(len(regionsByPrefix))
-// 2
-```
+- **Native slices** support indexing, `len`, `range`, `slices` and `encoding/json`. Use `collection.New(items)` to borrow an existing slice or assign it directly to a compatible alias such as `Users`.
+- **Typed selectors** work with fields and computed values. Go checks the selector and its arguments at compile time.
+- **Generic methods** on Go 1.27+ let you change element types while chaining operations.
+- **Explicit ownership** distinguishes slice views, independent results and in-place mutations. Use [Clone](#clone) to copy the backing array.
+- **Debugging helpers** use `godump` for `Dump`, `Dd` and `DumpStr`.
 
 ### Performance Benchmarks
 
@@ -255,77 +326,11 @@ Full raw tables: see `BENCHMARKS.md`.
 
 </details>
 
-## Allocation and mutation are explicit
+## Allocation and mutation
 
-Collection uses a named slice. Every `Slice` supports
-`len`, indexing, slicing, and `range`; each operation documents how it treats the
-backing array.
+`New` borrows its input. Views such as `Take` and `Skip` share the backing array. `Clone` copies the elements shallowly. `Filter` and `Map` produce independent results. Operations run eagerly, and callbacks run in the calling goroutine.
 
-- `Map`, `TryMap`, `FilterMap`, `FlatMap`, `Filter`, `Concat`, and `Prepend` return independent results
-- `Retain` and `Transform` mutate in place; the shortened result from `Retain` must be captured
-- `Sort`, `Reverse`, and `Shuffle` mutate elements in place
-- View-producing slicing operations return capacity-capped views
-- `Clone` creates an intentional ownership boundary before mutation
-
-The benchmark tables compare equivalent pure operations separately from
-`Retain` and `Transform`. `Chunk`, `Skip`, and `SkipLast` are ownership
-trade-offs because collection returns capacity-capped views while lo returns
-copied slices.
-
-## Explicit branching with `Clone`
-
-Fluent pipelines don't mean you're locked into mutation.
-
-`New` borrows slices by default. Use `Clone()` before an in-place operation when
-the original slice's element slots or order must remain unchanged.
-
-When you want to branch a pipeline or preserve the original data, `Clone()` creates a shallow copy of the top-level slice. Subsequent operations that replace, reorder, or overwrite collection entries are isolated; `Clone()` does not deep-copy element values or values they reference.
-
-```go
-events := collection.New(deviceEvents)
-
-// In-place alert filtering with a bounded result
-alerts := events.
-    Clone().
-    Retain(func(e DeviceEvent) bool { return e.Severity >= Critical }).
-    Take(10)
-
-// Deeper analysis path: heavier work, full ordering
-report := events.
-    Filter(func(e DeviceEvent) bool { return e.Region == "us-east" }).
-    Sort(func(a, b DeviceEvent) bool { return a.Timestamp.Before(b.Timestamp) })
-```
-
-This makes divergence points explicit and intentional.
-
-Copying and mutation behavior is documented per operation.
-
-## Design Principles
-
-- **Type-safe**: the collection API uses typed generic signatures; debugging helpers are the exception for arbitrary-value inspection
-- **Explicit semantics**: order, mutation, and allocation are documented
-- **Go-native**: respects generics and stdlib patterns
-- **Eager evaluation**: no lazy pipelines or hidden concurrency
-- **Maps are boundaries**: unordered data is handled explicitly
-
-## What this library is not
-
-- Not a lazy or streaming library
-- Not concurrency-aware
-- Not immutable-by-default
-- Not a replacement for idiomatic loops in simple cases
-- Not designed to hide allocation, mutation, or ordering semantics
-
-## Working with maps
-
-Maps are unordered in Go. This library does not pretend otherwise.
-
-Instead, map interaction is explicit and intentional:
-
-- `FromMap` materializes key/value pairs into a collection; its initial order is unspecified, so sort when a particular order matters
-- `ToMap` reduces collections back into maps explicitly
-
-This makes map materialization visible and leaves deterministic ordering to an explicit `Sort`.
+`FromMap` starts in unspecified order. Sort the resulting pairs when order matters, or use `Only` if you already know which keys you want.
 
 ## Behavior semantics
 
@@ -336,60 +341,16 @@ Each exported function and method declares how it interacts with the collection:
 - **mutable** - may modify elements in the receiver's backing array
 - **terminal** - ends the fluent pipeline and returns a non-collection result
 
-These annotations describe **observable behavior**, not implementation details.
-
-Terminal operations do not return a `Slice` and cannot be chained further.
-They are designed to be allocation-free under `New()` where possible.
-
-Ownership and copying are **explicitly documented per operation**.
-Some readonly or immutable operations may allocate internally when required
-(e.g. grouping, chunking, scratch copies), but never mutate the receiver.
-
-Borrowed slices, independent results, in-place element mutation, and view semantics are intentional and visible.
-
-## Native slice interoperability
-
-`Slice[T]` is a named slice, so ordinary Go operations work directly:
-
-```go
-values := collection.New([]int{10, 20, 30})
-
-fmt.Println(len(values))
-// 3
-fmt.Println(values[1])
-// 20
-
-for _, value := range values {
-    fmt.Println(value)
-}
-// 10
-// 20
-// 30
-```
-
-Use `slices.Values(values)` or `slices.All(values)` when an iterator is useful;
-no collection-specific lazy wrapper is required.
-
 ## Runnable examples
 
-Every exported function and method has a corresponding runnable example under [`./examples`](./examples).
+Run the [employee directory](./examples/domain/main.go) or the [device-event pipeline](./examples/chaining/main.go) from the repository root.
 
-The checked-in examples are generated from GoDoc comments when the documentation is refreshed; they are intended to stay aligned with the README and GoDoc.
-
-Automated checks build and execute the checked-in examples, then compare their output with the documentation.
-
-This helps catch example regressions as the API evolves.
-
-# Installation
-
-This package requires Go 1.27 or newer. Consumers that cannot upgrade their
-toolchain can remain on v2.
-
-Existing users should read [Migrating to v4](./MIGRATING_TO_V4.md) for the complete API and ownership changes.
-
-```bash
-go get goforj.dev/collection/v4
+```sh
+go run ./examples/domain/main.go
+go run ./examples/chaining/main.go
 ```
+
+The API examples under [examples](./examples) come from GoDoc. Automated checks build and run them and compare the results with their output comments.
 
 <!-- api:embed:start -->
 
@@ -400,10 +361,12 @@ go get goforj.dev/collection/v4
 | **Aggregation** | [Avg](#avg) · [CountBy](#countby) · [CountByValue](#countbyvalue) · [Max](#max) · [MaxBy](#maxby) · [Median](#median) · [Min](#min) · [MinBy](#minby) · [Mode](#mode) · [Reduce](#reduce) · [Sum](#sum) |
 | **Construction** | [Clone](#clone) · [New](#new) |
 | **Debugging** | [Dd](#dd) · [Dump](#dump) · [DumpStr](#dumpstr) · [Slice.Dump](#slice.dump) |
-| **Field selectors** | [By](#by) · [In](#in) · [Is](#is) · [IsNot](#isnot) · [NotIn](#notin) · [Where](#where) |
+| **Field selectors** | [By](#by) · [Field.In](#field.in) · [Field.Is](#field.is) · [Field.IsNot](#field.isnot) · [Field.NotIn](#field.notin) · [Field.Where](#field.where) |
 | **Grouping** | [GroupBy](#groupby) |
-| **Maps** | [FromMap](#frommap) · [ToMap](#tomap) |
-| **Ordering** | [After](#after) · [Reverse](#reverse) · [Shuffle](#shuffle) · [Sort](#sort) |
+| **Maps** | [FromMap](#frommap) · [KeyBy](#keyby) · [Lookup](#lookup) · [Only](#only) · [ToMap](#tomap) |
+| **Ordered selectors** | [Asc](#asc) · [Desc](#desc) · [Gt](#gt) · [Gte](#gte) · [Lt](#lt) · [Lte](#lte) · [OrderedBy](#orderedby) · [OrderedField.In](#orderedfield.in) · [OrderedField.Is](#orderedfield.is) · [OrderedField.IsNot](#orderedfield.isnot) · [OrderedField.NotIn](#orderedfield.notin) · [OrderedField.Where](#orderedfield.where) |
+| **Ordering** | [After](#after) · [Reverse](#reverse) · [Shuffle](#shuffle) · [Sort](#sort) · [SortBy](#sortby) |
+| **Predicates** | [And](#and) · [Not](#not) · [Or](#or) · [Where](#collection.where) |
 | **Querying** | [All](#all) · [Any](#any) · [At](#at) · [First](#first) · [FirstWhere](#firstwhere) · [IndexWhere](#indexwhere) · [Last](#last) · [LastWhere](#lastwhere) · [None](#none) |
 | **Set Operations** | [Difference](#difference) · [Intersect](#intersect) · [SymmetricDifference](#symmetricdifference) · [Union](#union) · [Unique](#unique) · [UniqueBy](#uniqueby) · [UniqueComparable](#uniquecomparable) |
 | **Slicing** | [Chunk](#chunk) · [Filter](#filter) · [Partition](#partition) · [Retain](#retain) · [Skip](#skip) · [SkipLast](#skiplast) · [Take](#take) · [TakeLast](#takelast) · [TakeUntil](#takeuntil) · [Window](#window) |
@@ -933,7 +896,9 @@ fmt.Println(users.Filter(team.Is("Ops")))
 // [{Ada Ops} {Sam Ops}]
 ```
 
-### <a id="in"></a>In - readonly
+<a id="in"></a>
+
+### <a id="field.in"></a>Field.In - readonly
 
 In matches elements whose selected value equals any of the supplied values.
 It makes a shallow copy of the list and scans it for each element.
@@ -946,7 +911,9 @@ fmt.Println(tags.Filter(lower.In("go", "cli")))
 // [Go CLI]
 ```
 
-### <a id="is"></a>Is - readonly
+<a id="is"></a>
+
+### <a id="field.is"></a>Field.Is - readonly
 
 Is matches elements whose selected value equals want.
 
@@ -958,7 +925,9 @@ fmt.Println(orders.FirstWhere(id.Is(7)))
 // {7} true
 ```
 
-### <a id="isnot"></a>IsNot - readonly
+<a id="isnot"></a>
+
+### <a id="field.isnot"></a>Field.IsNot - readonly
 
 IsNot matches elements whose selected value differs from value.
 
@@ -970,7 +939,9 @@ fmt.Println(articles.Filter(status.IsNot("draft")))
 // [{published}]
 ```
 
-### <a id="notin"></a>NotIn - readonly
+<a id="notin"></a>
+
+### <a id="field.notin"></a>Field.NotIn - readonly
 
 NotIn matches elements whose selected value is absent from the supplied values.
 Like In, it takes a shallow copy of the list. With no values, it matches everything.
@@ -983,7 +954,9 @@ fmt.Println(tickets.Filter(status.NotIn("archived", "closed")))
 // [{open}]
 ```
 
-### <a id="where"></a>Where - readonly
+<a id="where"></a>
+
+### <a id="field.where"></a>Field.Where - readonly
 
 Where applies a predicate to the selected value once per element.
 
@@ -1113,6 +1086,46 @@ collection.Dump(out)
 // ]
 ```
 
+### <a id="keyby"></a>KeyBy - immutable - chainable
+
+KeyBy builds a new map keyed by the selected value. When a key repeats,
+the last element wins. Values are copied shallowly.
+
+```go
+type User struct {
+	ID   int
+	Name string
+}
+users := collection.New([]User{{ID: 1, Name: "Ada"}, {ID: 2, Name: "Lin"}})
+id := collection.By(func(u User) int { return u.ID })
+byID := users.KeyBy(id)
+fmt.Println(byID[2].Name)
+// Lin
+```
+
+### <a id="lookup"></a>Lookup - readonly
+
+Lookup adapts a Go map for FilterMap. It reads the map on each call,
+so changes to entries are visible to the returned function.
+
+```go
+names := map[int]string{1: "Ada", 2: "Lin"}
+ids := collection.New([]int{2, 9, 1})
+fmt.Println(ids.FilterMap(collection.Lookup(names)))
+// [Lin Ada]
+```
+
+### <a id="only"></a>Only - immutable - chainable
+
+Only returns a new slice of values in the requested key order. It skips
+missing keys, repeats duplicates and keeps present zero values.
+
+```go
+names := collection.Map[int, string]{1: "Ada", 2: "Lin"}
+fmt.Println(names.Only(2, 9, 1, 2))
+// [Lin Ada Lin]
+```
+
 ### <a id="tomap"></a>ToMap - readonly - terminal
 
 ToMap reduces this collection into a map using the provided key and value functions.
@@ -1129,6 +1142,145 @@ collection.Dump(lengths)
 //   forj => 4 #int
 //   go => 2 #int
 // }
+```
+
+## Ordered selectors
+
+### <a id="asc"></a>Asc - readonly
+
+Asc returns an ascending comparator for SortBy or slices.SortFunc.
+It uses cmp.Compare, which orders NaN before other numbers in ascending order.
+
+```go
+words := collection.New([]string{"go", "a", "map"})
+length := collection.OrderedBy(func(s string) int { return len(s) })
+fmt.Println(words.SortBy(length.Asc()))
+// [a go map]
+```
+
+### <a id="desc"></a>Desc - readonly
+
+Desc returns a descending comparator for SortBy or slices.SortFunc.
+It uses cmp.Compare, which orders NaN before other numbers in ascending order.
+
+```go
+words := collection.New([]string{"go", "a", "map"})
+length := collection.OrderedBy(func(s string) int { return len(s) })
+fmt.Println(words.SortBy(length.Desc()))
+// [map go a]
+```
+
+### <a id="gt"></a>Gt - readonly - chainable
+
+Gt matches values greater than the threshold.
+
+```go
+words := collection.New([]string{"a", "go", "map"})
+length := collection.OrderedBy(func(s string) int { return len(s) })
+fmt.Println(words.Filter(length.Gt(2)))
+// [map]
+```
+
+### <a id="gte"></a>Gte - readonly - chainable
+
+Gte matches values greater than or equal to the threshold.
+
+```go
+words := collection.New([]string{"a", "go", "map"})
+length := collection.OrderedBy(func(s string) int { return len(s) })
+fmt.Println(words.Filter(length.Gte(2)))
+// [go map]
+```
+
+### <a id="lt"></a>Lt - readonly - chainable
+
+Lt matches values less than the threshold.
+
+```go
+words := collection.New([]string{"a", "go", "map"})
+length := collection.OrderedBy(func(s string) int { return len(s) })
+fmt.Println(words.Filter(length.Lt(2)))
+// [a]
+```
+
+### <a id="lte"></a>Lte - readonly - chainable
+
+Lte matches values less than or equal to the threshold.
+
+```go
+words := collection.New([]string{"a", "go", "map"})
+length := collection.OrderedBy(func(s string) int { return len(s) })
+fmt.Println(words.Filter(length.Lte(2)))
+// [a go]
+```
+
+### <a id="orderedby"></a>OrderedBy - readonly - chainable
+
+OrderedBy builds a selector for a string or numeric value. Use By for
+other comparable values such as booleans or structs.
+
+```go
+type User struct{ Salary int }
+users := collection.New([]User{{80000}, {100000}, {125000}, {150000}})
+salary := collection.OrderedBy(func(u User) int { return u.Salary })
+inRange := salary.Gte(100000).And(salary.Lt(150000))
+fmt.Println(users.Filter(inRange).Map(salary))
+// [100000 125000]
+```
+
+### <a id="orderedfield.in"></a>OrderedField.In - readonly - chainable
+
+In matches any value in a shallow copy of the supplied list.
+
+```go
+words := collection.New([]string{"a", "go", "map"})
+length := collection.OrderedBy(func(s string) int { return len(s) })
+fmt.Println(words.Filter(length.In(1, 3)))
+// [a map]
+```
+
+### <a id="orderedfield.is"></a>OrderedField.Is - readonly - chainable
+
+Is matches the specified value.
+
+```go
+words := collection.New([]string{"a", "go", "map"})
+length := collection.OrderedBy(func(s string) int { return len(s) })
+fmt.Println(words.Filter(length.Is(2)))
+// [go]
+```
+
+### <a id="orderedfield.isnot"></a>OrderedField.IsNot - readonly - chainable
+
+IsNot excludes the specified value.
+
+```go
+words := collection.New([]string{"a", "go", "map"})
+length := collection.OrderedBy(func(s string) int { return len(s) })
+fmt.Println(words.Filter(length.IsNot(2)))
+// [a map]
+```
+
+### <a id="orderedfield.notin"></a>OrderedField.NotIn - readonly - chainable
+
+NotIn excludes values in a shallow copy of the supplied list.
+
+```go
+words := collection.New([]string{"a", "go", "map"})
+length := collection.OrderedBy(func(s string) int { return len(s) })
+fmt.Println(words.Filter(length.NotIn(1, 3)))
+// [go]
+```
+
+### <a id="orderedfield.where"></a>OrderedField.Where - readonly - chainable
+
+Where tests the selected value with match.
+
+```go
+words := collection.New([]string{"a", "go", "map"})
+length := collection.OrderedBy(func(s string) int { return len(s) })
+fmt.Println(words.Filter(length.Where(func(n int) bool { return n%2 == 0 })))
+// [go]
 ```
 
 ## Ordering
@@ -1330,6 +1482,70 @@ collection.Dump(users)
 //     +Age  => 40 #int
 //   }
 // ]
+```
+
+### <a id="sortby"></a>SortBy - mutable - chainable
+
+SortBy mutates the backing slice and returns it. Comparisons follow
+slices.SortStableFunc conventions. The first nonzero comparison decides
+the order. Equal elements retain their input order. Use Clone to sort a copy.
+
+```go
+type Player struct {
+	Team  string
+	Score int
+}
+players := collection.New([]Player{{"B", 8}, {"A", 5}, {"A", 9}})
+team := collection.OrderedBy(func(p Player) string { return p.Team })
+score := collection.OrderedBy(func(p Player) int { return p.Score })
+fmt.Println(players.Clone().SortBy(team.Asc(), score.Desc()))
+// [{A 9} {A 5} {B 8}]
+fmt.Println(players)
+// [{B 8} {A 5} {A 9}]
+```
+
+## Predicates
+
+### <a id="and"></a>And - readonly - chainable
+
+And tests next only when the current predicate matches.
+
+```go
+positive := collection.Where(func(n int) bool { return n > 0 })
+even := func(n int) bool { return n%2 == 0 }
+fmt.Println(collection.New([]int{-2, 1, 2, 4}).Filter(positive.And(even)))
+// [2 4]
+```
+
+### <a id="not"></a>Not - readonly - chainable
+
+Not negates the entire predicate built so far.
+
+```go
+blank := collection.Where(func(s string) bool { return strings.TrimSpace(s) == "" })
+fmt.Println(collection.New([]string{"a", " ", "b"}).Filter(blank.Not()))
+// [a b]
+```
+
+### <a id="or"></a>Or - readonly - chainable
+
+Or tests next only when the current predicate does not match.
+
+```go
+local := collection.Where(func(s string) bool { return strings.HasPrefix(s, "local/") })
+cache := func(s string) bool { return strings.HasPrefix(s, "cache/") }
+fmt.Println(collection.New([]string{"local/a", "tmp/b", "cache/c"}).Filter(local.Or(cache)))
+// [local/a cache/c]
+```
+
+### <a id="collection.where"></a>Where - readonly - chainable
+
+Where starts a predicate chain from a function or method expression.
+
+```go
+positive := collection.Where(func(n int) bool { return n > 0 })
+fmt.Println(positive(3))
+// true
 ```
 
 ## Querying

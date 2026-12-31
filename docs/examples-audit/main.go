@@ -1,6 +1,4 @@
-//go:build ignore
-// +build ignore
-
+// Package main checks runnable examples against their documented output.
 package main
 
 import (
@@ -8,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,7 +55,10 @@ func main() {
 			fatalf("read %s: %v", path, err)
 		}
 
-		expected := extractExpectedOutput(src)
+		expected, err := extractExpectedOutput(src)
+		if err != nil {
+			fatalf("parse %s: %v", path, err)
+		}
 		exitWanted := expectsExit(src)
 		actual, runErr := runExample(name, src)
 		hasOutput := len(expected) > 0
@@ -215,19 +219,46 @@ func stripBuildTags(src []byte) []byte {
 	return []byte(strings.Join(lines[i:], "\n"))
 }
 
-func extractExpectedOutput(src []byte) []string {
-	lines := strings.Split(string(src), "\n")
-	var out []string
-	for _, line := range lines {
-		payload, ok := commentPayload(line)
+// extractExpectedOutput uses the closing parenthesis to find output after wrapped calls.
+func extractExpectedOutput(src []byte) ([]string, error) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "", src, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	printEnds := make(map[int]bool)
+	for call := range ast.Preorder(file) {
+		expr, ok := call.(*ast.CallExpr)
 		if !ok {
 			continue
 		}
-		if isOutputLine(payload) {
-			out = append(out, normalizeLine(payload))
+		sel, ok := expr.Fun.(*ast.SelectorExpr)
+		if !ok {
+			continue
+		}
+		pkg, ok := sel.X.(*ast.Ident)
+		if !ok || pkg.Name != "fmt" {
+			continue
+		}
+		switch sel.Sel.Name {
+		case "Print", "Println", "Printf":
+			printEnds[fset.PositionFor(expr.Rparen, false).Line] = true
 		}
 	}
-	return normalizeMapBlocks(out)
+
+	lines := strings.Split(string(src), "\n")
+	var out []string
+	for _, group := range file.Comments {
+		afterPrint := printEnds[fset.PositionFor(group.Pos(), false).Line-1]
+		for _, comment := range group.List {
+			line := fset.PositionFor(comment.Pos(), false).Line
+			payload, ok := commentPayload(lines[line-1])
+			if ok && (afterPrint || isOutputLine(payload)) {
+				out = append(out, normalizeLine(payload))
+			}
+		}
+	}
+	return normalizeMapBlocks(out), nil
 }
 
 func commentPayload(line string) (string, bool) {

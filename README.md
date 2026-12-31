@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  Fluent collections for Go. Iterate, filter, transform, sort, reduce, group, and debug data with a tiny dependency footprint.
+  Filter, transform and group Go slices with your own types and methods.
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
 <!-- goforj:release-badges:end -->
     <a href="https://codecov.io/gh/goforj/collection" ><img src="https://codecov.io/github/goforj/collection/graph/badge.svg?token=3KFTK96U8C"/></a>
 <!-- test-count:embed:start -->
-    <img src="https://img.shields.io/badge/tests-310-brightgreen" alt="Tests">
+    <img src="https://img.shields.io/badge/tests-314-brightgreen" alt="Tests">
 <!-- test-count:embed:end -->
 
 </p>
@@ -31,23 +31,9 @@
 </p>
 <!-- goforj:navigation:end -->
 
-## Features
-
-- **Fluent chaining** - pipeline your operations like Laravel Collections
-- **Fully generic** (`Slice[T]`) - the public collection API uses typed generic signatures; debugging helpers accept arbitrary values for inspection
-- **Tiny dependency footprint** - only `godump` for debugging helpers
-- **Go-native slice access** - use `len`, indexing, `range`, and ordinary slice conversions directly
-- **Explicit ownership behavior** - slice views, independent results, and in-place mutations are documented per operation
-- **Map / Filter / Reduce** - clean functional transforms
-- **Generic methods** - type-changing transforms remain fluent on Go 1.27+
-- **First / Last / FirstWhere / IndexWhere** helpers
-- **Sort, GroupBy, Chunk**, and more
-- **Borrow-by-default** - no defensive copies unless you ask for them
-- **Standard-library interop** - use `slices`, `iter`, and `encoding/json` directly
-- **Developer-friendly debug helpers** (`Dump()`, `Dd()`, `DumpStr()`)
-- **Works with any Go type**, including structs, pointers, and deeply nested composites
-
 ## Quick start
+
+Use a type alias to give `collection.Slice[User]` the name `Users`. You can index it, range over it and pass it to functions that accept `[]User`.
 
 ```go
 package main
@@ -58,28 +44,65 @@ import (
 	"goforj.dev/collection/v4"
 )
 
-// Product holds the inventory fields used by the filter.
-type Product struct {
-	Name    string
-	InStock bool
+// User belongs to a team and can opt out of notifications.
+type User struct {
+	Name  string
+	Team  string
+	Muted bool
 }
 
-// main finds the names of in-stock products.
-func main() {
-	products := []Product{
-		{Name: "Desk lamp", InStock: true},
-		{Name: "Wall clock", InStock: false},
-		{Name: "Floor lamp", InStock: true},
-	}
+// Users names the collection returned by the application.
+type Users = collection.Slice[User]
 
-	// Narrow the inventory before mapping products to the names we display.
-	names := collection.New(products).
-		Filter(func(product Product) bool { return product.InStock }).
-		Map(func(product Product) string { return product.Name })
-	fmt.Println(names)
-	// [Desk lamp Floor lamp]
+// CanNotify reports whether a user accepts notifications.
+func (u User) CanNotify() bool { return !u.Muted }
+
+// main lists recipients for the Ops team.
+func main() {
+	users := Users{
+		{Name: "Ada", Team: "Ops"},
+		{Name: "Lin", Team: "Sales"},
+		{Name: "Sam", Team: "Ops", Muted: true},
+	}
+	team := collection.By(func(u User) string { return u.Team })
+	name := collection.By(func(u User) string { return u.Name })
+
+	recipients := users.
+		Filter(User.CanNotify).
+		Filter(team.Is("Ops")).
+		Map(name)
+	fmt.Println(recipients)
+	// [Ada]
+	fmt.Println(users.CountBy(team)["Ops"])
+	// 2
 }
 ```
+
+`User.CanNotify` is a Go method expression. It has the signature `func(User) bool`, so you can pass it directly to `Filter`. For a struct field, define a selector once with [By](#by). The same selector can read a value, group records or build a predicate.
+
+## Reusing selectors
+
+Given the users and selectors above, you can reuse `team` across queries.
+
+```go
+fmt.Println(team(users[0]))
+// Ops
+ops := users.GroupBy(team)["Ops"]
+fmt.Println(len(ops))
+// 2
+fmt.Println(users.Filter(team.In("Ops", "Sales")).Map(name))
+// [Ada Lin Sam]
+```
+
+Use [Is](#is) and [IsNot](#isnot) for equality, [In](#in) and [NotIn](#notin) for short lists, and [Where](#where) for a custom test. Selected values must be comparable. Membership predicates take a shallow copy of the supplied list and scan it for each element.
+
+## Features
+
+- **Native slices** support indexing, `len`, `range`, `slices` and `encoding/json`. Use `collection.New(items)` to borrow an existing slice or assign it directly to a compatible alias such as `Users`.
+- **Typed selectors** work with fields and computed values. Go checks the selector and its arguments at compile time.
+- **Generic methods** on Go 1.27+ let you change element types while chaining operations.
+- **Explicit ownership** distinguishes slice views, independent results and in-place mutations. Use [Clone](#clone) to copy the backing array.
+- **Debugging helpers** use `godump` for `Dump`, `Dd` and `DumpStr`.
 
 ## Fluent Chaining
 
@@ -377,6 +400,7 @@ go get goforj.dev/collection/v4
 | **Aggregation** | [Avg](#avg) · [CountBy](#countby) · [CountByValue](#countbyvalue) · [Max](#max) · [MaxBy](#maxby) · [Median](#median) · [Min](#min) · [MinBy](#minby) · [Mode](#mode) · [Reduce](#reduce) · [Sum](#sum) |
 | **Construction** | [Clone](#clone) · [New](#new) |
 | **Debugging** | [Dd](#dd) · [Dump](#dump) · [DumpStr](#dumpstr) · [Slice.Dump](#slice.dump) |
+| **Field selectors** | [By](#by) · [In](#in) · [Is](#is) · [IsNot](#isnot) · [NotIn](#notin) · [Where](#where) |
 | **Grouping** | [GroupBy](#groupby) |
 | **Maps** | [FromMap](#frommap) · [ToMap](#tomap) |
 | **Ordering** | [After](#after) · [Reverse](#reverse) · [Shuffle](#shuffle) · [Sort](#sort) |
@@ -881,6 +905,95 @@ collection.New([]int{1, 2, 3}).
 //   0 => 2 #int
 //   1 => 3 #int
 // ]
+```
+
+## Field selectors
+
+### <a id="by"></a>By - readonly - chainable
+
+By turns a function or method expression into a reusable field selector.
+Go infers the element and value types from the function.
+
+```go
+type User struct {
+	Name string
+	Team string
+}
+users := collection.New([]User{
+	{Name: "Ada", Team: "Ops"},
+	{Name: "Lin", Team: "Sales"},
+	{Name: "Sam", Team: "Ops"},
+})
+team := collection.By(func(u User) string { return u.Team })
+fmt.Println(users.Map(team))
+// [Ops Sales Ops]
+fmt.Println(users.CountBy(team)["Ops"])
+// 2
+fmt.Println(users.Filter(team.Is("Ops")))
+// [{Ada Ops} {Sam Ops}]
+```
+
+### <a id="in"></a>In - readonly
+
+In matches elements whose selected value equals any of the supplied values.
+It makes a shallow copy of the list and scans it for each element.
+With no values, In matches nothing.
+
+```go
+tags := collection.New([]string{"Go", "Web", "CLI"})
+lower := collection.By(strings.ToLower)
+fmt.Println(tags.Filter(lower.In("go", "cli")))
+// [Go CLI]
+```
+
+### <a id="is"></a>Is - readonly
+
+Is matches elements whose selected value equals want.
+
+```go
+type Order struct{ ID int }
+orders := collection.New([]Order{{ID: 42}, {ID: 7}})
+id := collection.By(func(o Order) int { return o.ID })
+fmt.Println(orders.FirstWhere(id.Is(7)))
+// {7} true
+```
+
+### <a id="isnot"></a>IsNot - readonly
+
+IsNot matches elements whose selected value differs from value.
+
+```go
+type Article struct{ Status string }
+articles := collection.New([]Article{{Status: "draft"}, {Status: "published"}})
+status := collection.By(func(a Article) string { return a.Status })
+fmt.Println(articles.Filter(status.IsNot("draft")))
+// [{published}]
+```
+
+### <a id="notin"></a>NotIn - readonly
+
+NotIn matches elements whose selected value is absent from the supplied values.
+Like In, it takes a shallow copy of the list. With no values, it matches everything.
+
+```go
+type Ticket struct{ Status string }
+tickets := collection.New([]Ticket{{Status: "closed"}, {Status: "open"}})
+status := collection.By(func(t Ticket) string { return t.Status })
+fmt.Println(tickets.Filter(status.NotIn("archived", "closed")))
+// [{open}]
+```
+
+### <a id="where"></a>Where - readonly
+
+Where applies a predicate to the selected value once per element.
+
+```go
+type User struct{ Email string }
+users := collection.New([]User{{Email: "ada@example.org"}, {Email: "lin@example.com"}})
+email := collection.By(func(u User) string { return u.Email })
+company := email.Where(func(s string) bool { return strings.HasSuffix(s, "@example.org") })
+fmt.Println(users.Filter(company).Map(email))
+// [ada@example.org]
 ```
 
 ## Grouping

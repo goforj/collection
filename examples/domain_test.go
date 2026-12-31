@@ -36,3 +36,17 @@ func TestDirectoryGuide(t *testing.T) {
 		}
 	}
 }
+
+// TestSelectorExamplePaths keeps published URLs tied to their original operations.
+func TestSelectorExamplePaths(t *testing.T) {
+	for _, method := range []string{"Is", "IsNot", "In", "NotIn", "Where"} {
+		path := strings.ToLower(method) + "/main.go"
+		src, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(src), "collection.By(") || !strings.Contains(string(src), "."+method+"(") {
+			t.Errorf("%s should demonstrate Field.%s", path, method)
+		}
+	}
+}

@@ -136,11 +136,19 @@ func TestFieldBookmarks(t *testing.T) {
 	}
 	api := renderAPI(append(funcs, &FuncDoc{Name: "Where"}))
 	for _, name := range []string{"is", "isnot", "in", "notin", "where"} {
+		_, target, found := strings.Cut(api, `<a id="`+name+`"></a>`)
+		if !found || !strings.HasPrefix(strings.TrimSpace(target), `### <a id="field.`+name+`"></a>`) {
+			t.Errorf("legacy bookmark %s does not point to Field", name)
+		}
 		for _, prefix := range []string{"", "field.", "orderedfield."} {
 			anchor := `<a id="` + prefix + name + `"></a>`
 			if strings.Count(api, anchor) != 1 {
 				t.Errorf("expected one occurrence of %s", anchor)
 			}
 		}
+	}
+	if !strings.Contains(api, "[Where](#collection.where)") ||
+		!strings.Contains(api, `<a id="collection.where"></a>Where`) {
+		t.Error("package Where needs its own index link and heading")
 	}
 }

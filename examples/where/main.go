@@ -8,13 +8,17 @@ package main
 import (
 	"fmt"
 	"goforj.dev/collection/v4"
+	"strings"
 )
 
 func main() {
-	// Where starts a predicate chain from a function or method expression.
+	// Where applies a predicate to the selected value once per element.
 
-	// Example: reuse a condition outside a collection
-	positive := collection.Where(func(n int) bool { return n > 0 })
-	fmt.Println(positive(3))
-	// true
+	// Example: find users with a company email address
+	type User struct{ Email string }
+	users := collection.New([]User{{Email: "ada@example.org"}, {Email: "lin@example.com"}})
+	email := collection.By(func(u User) string { return u.Email })
+	company := email.Where(func(s string) bool { return strings.HasSuffix(s, "@example.org") })
+	fmt.Println(users.Filter(company).Map(email))
+	// [ada@example.org]
 }

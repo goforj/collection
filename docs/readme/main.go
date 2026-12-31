@@ -381,6 +381,15 @@ func selectPackage(pkgs map[string]*ast.Package) (string, error) {
 // ------------------------------------------------------------
 //
 
+// apiAnchor reserves the original where bookmark for Field.Where.
+func apiAnchor(name string) string {
+	if name == "Where" {
+		return "collection.where"
+	}
+	return strings.ToLower(name)
+}
+
+// renderAPI builds the index and reference from the same set of anchors.
 func renderAPI(funcs []*FuncDoc) string {
 	byGroup := map[string][]*FuncDoc{}
 
@@ -408,7 +417,7 @@ func renderAPI(funcs []*FuncDoc) string {
 
 		var links []string
 		for _, fn := range byGroup[group] {
-			links = append(links, fmt.Sprintf("[%s](#%s)", fn.Name, strings.ToLower(fn.Name)))
+			links = append(links, fmt.Sprintf("[%s](#%s)", fn.Name, apiAnchor(fn.Name)))
 		}
 
 		buf.WriteString(fmt.Sprintf("| **%s** | %s |\n",
@@ -424,10 +433,10 @@ func renderAPI(funcs []*FuncDoc) string {
 		buf.WriteString("## " + group + "\n\n")
 
 		for _, fn := range byGroup[group] {
-			anchor := strings.ToLower(fn.Name)
+			anchor := apiAnchor(fn.Name)
 			// Keep v4.3 bookmarks when OrderedField shares a Field method name.
 			switch fn.Name {
-			case "Field.Is", "Field.IsNot", "Field.In", "Field.NotIn":
+			case "Field.Is", "Field.IsNot", "Field.In", "Field.NotIn", "Field.Where":
 				fmt.Fprintf(&buf, "<a id=\"%s\"></a>\n\n", strings.TrimPrefix(anchor, "field."))
 			}
 

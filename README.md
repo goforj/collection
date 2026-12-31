@@ -366,7 +366,7 @@ The API examples under [examples](./examples) come from GoDoc. Automated checks 
 | **Maps** | [FromMap](#frommap) · [KeyBy](#keyby) · [Lookup](#lookup) · [Only](#only) · [ToMap](#tomap) |
 | **Ordered selectors** | [Asc](#asc) · [Desc](#desc) · [Gt](#gt) · [Gte](#gte) · [Lt](#lt) · [Lte](#lte) · [OrderedBy](#orderedby) · [OrderedField.In](#orderedfield.in) · [OrderedField.Is](#orderedfield.is) · [OrderedField.IsNot](#orderedfield.isnot) · [OrderedField.NotIn](#orderedfield.notin) · [OrderedField.Where](#orderedfield.where) |
 | **Ordering** | [After](#after) · [Reverse](#reverse) · [Shuffle](#shuffle) · [Sort](#sort) · [SortBy](#sortby) |
-| **Predicates** | [And](#and) · [Not](#not) · [Or](#or) · [Where](#where) |
+| **Predicates** | [And](#and) · [Not](#not) · [Or](#or) · [Where](#collection.where) |
 | **Querying** | [All](#all) · [Any](#any) · [At](#at) · [First](#first) · [FirstWhere](#firstwhere) · [IndexWhere](#indexwhere) · [Last](#last) · [LastWhere](#lastwhere) · [None](#none) |
 | **Set Operations** | [Difference](#difference) · [Intersect](#intersect) · [SymmetricDifference](#symmetricdifference) · [Union](#union) · [Unique](#unique) · [UniqueBy](#uniqueby) · [UniqueComparable](#uniquecomparable) |
 | **Slicing** | [Chunk](#chunk) · [Filter](#filter) · [Partition](#partition) · [Retain](#retain) · [Skip](#skip) · [SkipLast](#skiplast) · [Take](#take) · [TakeLast](#takelast) · [TakeUntil](#takeuntil) · [Window](#window) |
@@ -954,6 +954,8 @@ fmt.Println(tickets.Filter(status.NotIn("archived", "closed")))
 // [{open}]
 ```
 
+<a id="where"></a>
+
 ### <a id="field.where"></a>Field.Where - readonly
 
 Where applies a predicate to the selected value once per element.
@@ -1536,7 +1538,7 @@ fmt.Println(collection.New([]string{"local/a", "tmp/b", "cache/c"}).Filter(local
 // [local/a cache/c]
 ```
 
-### <a id="where"></a>Where - readonly - chainable
+### <a id="collection.where"></a>Where - readonly - chainable
 
 Where starts a predicate chain from a function or method expression.
 

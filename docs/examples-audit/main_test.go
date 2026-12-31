@@ -7,7 +7,9 @@ import (
 
 // TestPrintOutputBlock checks plain text across lines and both block boundaries.
 func TestPrintOutputBlock(t *testing.T) {
-	src := []byte(`fmt.Println("Alice\nBob")
+	src := []byte(`package main
+func main() {
+fmt.Println("Alice\nBob")
 // Alice
 // Bob
 
@@ -20,9 +22,28 @@ work()
 // More prose.
 fmt.Print("done")
 // done
+fmt.Printf(
+    "%s\n%s\n",
+    strings.TrimSpace(" Alice "),
+    "Bob",
+)
+// Alice
+// Bob
+}
 `)
-	want := []string{"Alice", "Bob", "first", "", "last", "done"}
-	if got := extractExpectedOutput(src); !slices.Equal(got, want) {
+	want := []string{"Alice", "Bob", "first", "", "last", "done", "Alice", "Bob"}
+	got, err := extractExpectedOutput(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, want) {
 		t.Errorf("output = %q, want %q", got, want)
+	}
+}
+
+// TestMalformedExample ensures broken source cannot silently skip the output audit.
+func TestMalformedExample(t *testing.T) {
+	if _, err := extractExpectedOutput([]byte("package main\nfunc main(")); err == nil {
+		t.Fatal("expected parse error")
 	}
 }

@@ -109,7 +109,7 @@ func pruneGeneratedExamples(examplesDir string, funcs map[string]*FuncDoc) error
 		if len(fd.Examples) == 0 {
 			continue
 		}
-		desired[strings.ReplaceAll(strings.ToLower(name), ".", "-")] = struct{}{}
+		desired[exampleDirName(name)] = struct{}{}
 	}
 
 	entries, err := os.ReadDir(examplesDir)
@@ -399,12 +399,24 @@ func extractBlocks(
 // ------------------------------------------------------------
 //
 
+// exampleDirName preserves published example URLs when selectors share a method name.
+func exampleDirName(name string) string {
+	switch name {
+	case "Field.Is", "Field.IsNot", "Field.In", "Field.NotIn", "Field.Where":
+		return strings.ToLower(strings.TrimPrefix(name, "Field."))
+	case "Where":
+		return "collection-where"
+	}
+	return strings.ReplaceAll(strings.ToLower(name), ".", "-")
+}
+
+// writeMain generates a standalone program for one documented operation.
 func writeMain(base string, fd *FuncDoc) error {
 	if len(fd.Examples) == 0 {
 		return nil
 	}
 
-	dirName := strings.ReplaceAll(strings.ToLower(fd.Name), ".", "-")
+	dirName := exampleDirName(fd.Name)
 	dir := filepath.Join(base, dirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
